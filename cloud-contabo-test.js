@@ -4,7 +4,9 @@ const cloud = window.supabase?.createClient(
   {auth:{storageKey:'lamsa-contabo-test-auth-' + document.body.dataset.siteRole},global:{fetch:storeFetch}}
 );
 async function storeFetch(input,init = {}) {
-  const timeout = AbortSignal.timeout(20000);
+  const url = new URL(input instanceof Request ? input.url : input, location.href);
+  const largeRead = (!init.method || init.method === 'GET') && url.pathname === '/rest/v1/lamsa_workspace';
+  const timeout = AbortSignal.timeout(largeRead ? 90000 : 20000);
   try { return await fetch(input,{...init,signal:init.signal ? AbortSignal.any([init.signal,timeout]) : timeout}); }
   catch (error) {
     if (timeout.aborted) throw new Error('انتهت مهلة الاتصال. حدّث الصفحة قبل إعادة الحفظ.');
@@ -110,7 +112,9 @@ async function loadCloud() {
     render();
   } catch (error) {
     console.error(error);
-    if (previewAsManager) showCloudGate('تعذّر تحميل الإدارة. تأكّد من تشغيل ملف SQL وإعداد الاتصال.');
+    if (previewAsManager) showCloudGate(/timeout|مهلة|timed out/i.test(error.message)
+      ? 'انتهت مهلة تحميل بيانات الإدارة. تأكّد من الاتصال وحدّث الصفحة.'
+      : 'تعذّر تحميل الإدارة. تأكّد من إعداد الاتصال والصلاحيات.');
     else view.innerHTML = '<section class="panel"><h1>تعذّر تحميل المتجر</h1><a class="button" href="">إعادة المحاولة</a></section>';
   }
 }
