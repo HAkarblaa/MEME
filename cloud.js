@@ -1,10 +1,10 @@
-const cloud = window.supabase?.createClient(
-  'https://oqqpeqhsanhiflhlulfq.supabase.co',
-  'sb_publishable_Zaf-SBn2YO4vBlKgOHeTaw_npYhF1y2',
-  {auth:{storageKey:'lamsa-auth-' + document.body.dataset.siteRole},global:{fetch:storeFetch}}
+const adamApiOrigin = ['hakrb.cc','www.hakrb.cc','hakarblaa.github.io'].includes(location.hostname)
+  ? 'https://adam.hakrb.cc' : location.origin;
+const cloud = createAdamClient(adamApiOrigin,
+  {auth:{storageKey:'adam-independent-auth-' + document.body.dataset.siteRole},global:{fetch:storeFetch}}
 );
 async function storeFetch(input,init = {}) {
-  const timeout = AbortSignal.timeout(20000);
+  const timeout = AbortSignal.timeout(60000);
   try { return await fetch(input,{...init,signal:init.signal ? AbortSignal.any([init.signal,timeout]) : timeout}); }
   catch (error) {
     if (timeout.aborted) throw new Error('انتهت مهلة الاتصال. حدّث الصفحة قبل إعادة الحفظ.');

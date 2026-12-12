@@ -6,23 +6,19 @@ function isStoreMedia(value) {
   if (typeof value !== 'string' || !value.startsWith('https://')) return false;
   try {
     const url = new URL(value);
-    return url.origin === new URL(cloud.supabaseUrl).origin &&
+    return url.origin === new URL(cloud.apiOrigin).origin &&
       url.pathname.startsWith(mediaPrefix) &&
       /^[a-f0-9-]{36}\.(webp|png)$/.test(url.pathname.slice(mediaPrefix.length));
   } catch { return false; }
 }
 
 async function uploadCatalogImages(catalog) {
-  const bucket = cloud.storage.from(mediaBucket);
   const uploads = new Map();
   async function upload(source) {
     if (!inlinePhoto.test(source || '')) return source;
     if (uploads.has(source)) return uploads.get(source);
-    const extension = source.match(inlinePhoto)[1].toLowerCase();
-    const path = crypto.randomUUID() + '.' + extension;
     const blob = await (await fetch(source)).blob();
-    cloudResult(await bucket.upload(path,blob,{contentType:blob.type,upsert:false,cacheControl:'31536000'}));
-    const url = bucket.getPublicUrl(path).data.publicUrl;
+    const {url} = cloudResult(await cloud.uploadPhoto(blob));
     uploads.set(source,url);
     return url;
   }

@@ -126,9 +126,9 @@ const haApprovedPhoto = new WeakMap();
   async function call(body) {
     const session = cloudResult(await cloud.auth.getSession()).session;
     if (!session) throw new Error('سجّل الدخول حتى تستخدم HA مساعد.');
-    const response = await fetch(new URL('/functions/v1/ha-assistant', cloud.supabaseUrl), {
+    const response = await fetch(new URL('/api/assistant', cloud.apiOrigin), {
       method: 'POST',
-      headers: {Authorization: 'Bearer ' + session.access_token, apikey: cloud.supabaseKey, 'Content-Type': 'application/json'},
+      headers: {Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json'},
       signal: AbortSignal.timeout(55000),
       body: JSON.stringify(body),
     });
