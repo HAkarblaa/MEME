@@ -66,3 +66,48 @@ async function downloadWorkspaceBackup() {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href),10000);
 }
+
+function countInlineCatalogPhotos(catalog) {
+  const sources = new Set();
+  const add = source => { if (inlinePhoto.test(source || '')) sources.add(source); };
+  for (const section of catalog.categories) add(section[2]);
+  for (const product of catalog.products) {
+    add(product.image);
+    add(product.detail);
+    for (const image of product.gallery || []) add(image);
+  }
+  for (const banner of catalog.banners) add(banner.image);
+  return sources.size;
+}
+
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-optimize-catalog]');
+  if (!button || !previewAsManager || !cloudReady || cloudSaving) return;
+  const count = countInlineCatalogPhotos(catalogLists);
+  if (!count) { notify('صور الكتالوج مفصولة عن البيانات مسبقاً.'); return; }
+  if (!window.confirm('ننقل ' + count + ' صورة إلى التخزين ونحدّث روابطها؟ خليك بنفس الصفحة إلى أن يكمل.')) return;
+
+  cloudSaving = true;
+  const revision = cloudRevision;
+  button.disabled = true;
+  const originalLabel = button.textContent;
+  button.textContent = 'جاري نقل ' + count + ' صورة…';
+  try {
+    const catalog = await uploadCatalogImages(catalogLists);
+    const row = cloudResult(await cloud.from('lamsa_workspace')
+      .update({catalog,revision:revision+1}).eq('id',true).eq('revision',revision)
+      .select('revision').maybeSingle());
+    if (!row) throw new Error('البيانات تحدّثت بجهاز ثاني. حدّث الصفحة وحاول مرة ثانية.');
+    cloudRevision = row.revision;
+    for (const [kind,items] of Object.entries(catalog)) {
+      catalogLists[kind].splice(0,catalogLists[kind].length,...items);
+    }
+    notify('تم نقل الصور. حدّث صفحة المتجر حتى تلاحظ الفرق.');
+  } catch (error) {
+    notify('تعذّر نقل الصور: ' + error.message);
+  } finally {
+    cloudSaving = false;
+    button.disabled = false;
+    button.textContent = originalLabel;
+  }
+});

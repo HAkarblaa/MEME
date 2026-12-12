@@ -5,10 +5,11 @@ const money = amount => '<bdi dir="ltr">' + format.format(amount) + '</bdi> د.�
 const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[char]);
-const photo = (name, alt = '', css = '') => {
+const photo = (name, alt = '', css = '', eager = false) => {
   const remote = isStoreMedia(name);
   const src = remote || inlinePhoto.test(name) ? name : './' + name + '.webp';
-  return '<img ' + (remote ? 'crossorigin="anonymous" ' : '') + 'class="' + css + '" src="' + escape(src) + '" alt="' + escape(alt) + '">';
+  return '<img decoding="async" ' + (eager ? '' : 'loading="lazy" ') +
+    (remote ? 'crossorigin="anonymous" ' : '') + 'class="' + css + '" src="' + escape(src) + '" alt="' + escape(alt) + '">';
 };
 const previewAsManager = document.body.dataset.siteRole === 'manager';
 function customerStoreUrl() {
@@ -114,7 +115,7 @@ function updateBanner() {
   const b = banners[slide];
   if (!b) return;
   banner.innerHTML = '<a class="hero" href="#' + b.route + '"><div><h1>' + escape(b.title) +
-    '</h1><span class="button">' + escape(b.copy) + '</span></div>' + photo(b.image) + '</a>';
+    '</h1><span class="button">' + escape(b.copy) + '</span></div>' + photo(b.image,'','',true) + '</a>';
   localize(banner);
   document.querySelectorAll('[data-slide]').forEach((button,i) =>
     button.setAttribute('aria-pressed',String(i === slide)));
@@ -211,7 +212,7 @@ function detail(id) {
     .filter(([,value]) => value).map(([key,value]) => '<div class="line"><strong>' + key + '</strong> · <span>' + escape(value) + '</span></div>').join('');
   const images = [...new Set([p.detail || p.image,p.image,...(p.gallery || [])])];
   const gallery = '<div class="product-photos" id="product-photos" tabindex="0" aria-label="صور المنتج">' +
-    images.map(src => '<div class="depth-slide">' + photo(src,productName(p),'detail') + '</div>').join('') + '</div>' +
+    images.map((src,index) => '<div class="depth-slide">' + photo(src,productName(p),'detail',index === 0) + '</div>').join('') + '</div>' +
     (images.length > 1 ? '<div class="row gallery-controls"><button type="button" class="secondary" data-photo-step="-1" aria-label="الصورة السابقة">‹</button>' +
       '<button type="button" class="secondary" data-photo-step="1" aria-label="الصورة التالية">›</button></div>' : '');
   return '<section class="narrow"><div class="chips"><a class="button secondary" href="#shop' + (categories.some(([id]) => id === p.category) ? '/' + p.category : '') +

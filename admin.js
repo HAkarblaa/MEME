@@ -64,7 +64,7 @@ function managementPage(param = '') {
     <a class="button secondary" href="#expiry-notifications"><span>تنبيه الصلاحية</span> · ${expiry}</a>
     </div><div class="admin-grid">${tiles.map(([path,title,summary]) =>
       `<a class="panel admin-tile" href="#${path}"><strong>${title}</strong><span>${summary}</span></a>`
-    ).join('')}</div><p><button class="secondary" data-workspace-backup>تصدير نسخة بيانات المتجر</button></p>${cloudRevision === 0 && (localStoreBackup.catalog.products.length || localStoreBackup.catalog.categories.length ||
+    ).join('')}</div><div class="chips"><button class="secondary" data-workspace-backup>تصدير نسخة بيانات المتجر</button><button class="secondary" type="button" data-optimize-catalog>تسريع تحميل صور الكتالوج</button></div>${cloudRevision === 0 && (localStoreBackup.catalog.products.length || localStoreBackup.catalog.categories.length ||
     localStoreBackup.catalog.banners.length || localStoreBackup.accounting.entries.length || localStoreBackup.accounting.batches.length)
     ? '<p><button data-import-local-store>نقل بيانات هذا المتصفح إلى المتجر</button></p>' : ''}</section>`;
 }
