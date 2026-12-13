@@ -76,14 +76,14 @@ async function refreshAccountList() {
 function accountManagement() {
   if (!previewAsManager) return '';
   return '<h1>إدارة الحسابات</h1><a class="button secondary" href="#manage">لوحة الإدارة</a>' +
-    (reviewAccounts.length ? reviewAccounts.map(({account:a,is_admin:admin}) => {
+    (reviewAccounts.length ? reviewAccounts.filter(({account})=>route().path!=='manage-accounts' || !route().param || String(account.user_id)===route().param).map(({account:a,is_admin:admin}) => {
       const controls = admin ? '' : '<form data-review-account="' + escape(a.user_id) + '">' +
         '<label>القرار<select name="decision" required><option value="">اختار القرار</option>' +
         ['approved','rejected','suspended'].filter(s => s !== a.status).map(s => '<option value="' + s + '">' + accountLabels[s] + '</option>').join('') +
         '</select></label><label>السبب للرفض أو الإيقاف<textarea name="reason" maxlength="500"></textarea></label>' +
         '<button>حفظ القرار</button></form>';
       return '<article class="panel"><h2>' + escape(a.full_name) + '</h2><p>' +
-        [a.username,a.phone,a.email].filter(Boolean).map(escape).join(' · ') + '</p><p>' +
+        [a.username && escape(a.username),adminCustomerContact(a.phone,a.full_name),a.email && escape(a.email)].filter(Boolean).join(' · ') + '</p><p>' +
         (admin ? 'أدمن' : 'زبون') + ' · ' + accountLabels[a.status] + '</p>' +
         (a.reason ? '<p>' + escape(a.reason) + '</p>' : '') +
         (a.status === 'pending' || !controls ? controls : '<details><summary>تغيير حالة الحساب</summary>' + controls + '</details>') + '</article>';

@@ -8,8 +8,12 @@ function createAdamClient(origin, options) {
         headers:{'Content-Type':contentType,...(token?{Authorization:'Bearer '+token}:{})},
         body:contentType==='application/json'?JSON.stringify(data??{}):data,
       });
-      const result=await response.json();
-      return response.ok?{data:result,error:null}:{data:null,error:{message:result.error||'تعذّر تنفيذ الطلب.'}};
+      if(response.status===401 && token && !path.endsWith('/login')){
+        updateToken(null);
+        options.auth.onExpired?.();
+      }
+      const result=await response.json().catch(()=>({error:'الخدمة غير متوفرة حالياً.'}));
+      return response.ok?{data:result,error:null}:{data:null,error:{status:response.status,message:result.error||'تعذّر تنفيذ الطلب.'}};
     } catch(error){return {data:null,error:{message:error.message}};}
   }
   function updateToken(value) {
@@ -33,8 +37,12 @@ function createAdamClient(origin, options) {
     then(resolve,reject){return request('/api/data/'+this.table,this.spec).then(resolve,reject);}
   }
   async function authenticate(action,data) {
+    if(token||options.auth.blocked?.())return {error:{message:'سجّل الخروج من الحساب الحالي أولاً.'}};
     const result=await request('/api/auth/'+action,data);
-    if(result.data?.session) updateToken(result.data.session.access_token);
+    if(result.data?.session){
+      if(options.auth.blocked?.())return {error:{message:'هناك جلسة أخرى مفتوحة.'}};
+      updateToken(result.data.session.access_token);
+    }
     return result;
   }
   return {
@@ -42,10 +50,12 @@ function createAdamClient(origin, options) {
     from:table=>new Query(table),
     rpc:(name,data)=>request('/api/rpc/'+name,data),
     auth:{
+      clear:()=>updateToken(null),
       getSession:async()=>{
         if(!token) return {data:{session:null},error:null};
         const result=await request('/api/auth/session');
-        if(result.data && !result.data.session) updateToken(null);
+        if(result.data && !result.data.session)updateToken(null);
+        else if(result.data?.session?.access_token&&result.data.session.access_token!==token)updateToken(result.data.session.access_token);
         return result;
       },
       signInWithPassword:data=>authenticate('login',data),
@@ -57,6 +67,8 @@ function createAdamClient(origin, options) {
         return result;
       },
     },
+    push:data=>request('/api/meme/push',data),
+    uploadVideo:blob=>request('/api/meme/video',blob,blob.type),
     uploadPhoto:blob=>request('/api/media',blob,blob.type),
   };
 }

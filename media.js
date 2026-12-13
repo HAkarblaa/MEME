@@ -39,7 +39,11 @@ async function uploadCatalogImages(catalog) {
     products.push(product);
   }
   const banners = [];
-  for (const item of catalog.banners) banners.push({...item,image:await upload(item.image)});
+  for (const item of catalog.banners) {
+    const banner={...item,image:await upload(item.image)};
+    if(item.gallery)banner.gallery=await Promise.all(item.gallery.map(upload));
+    banners.push(banner);
+  }
   return {categories,products,banners};
 }
 
@@ -72,7 +76,7 @@ function countInlineCatalogPhotos(catalog) {
     add(product.detail);
     for (const image of product.gallery || []) add(image);
   }
-  for (const banner of catalog.banners) add(banner.image);
+  for (const banner of catalog.banners) {add(banner.image); for(const src of banner.gallery||[])add(src)}
   return sources.size;
 }
 

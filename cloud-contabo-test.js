@@ -15,6 +15,13 @@ async function storeFetch(input,init = {}) {
 }
 let cloudRevision = 0;
 let cloudReady = false;
+let verifiedUser=null;
+async function verifyRole(){
+  const {session}=cloudResult(await cloud.auth.getSession());
+  if(!session?.user)return null;
+  if((cloudResult(await cloud.rpc('is_store_admin'))===true)!==previewAsManager)return null;
+  return session.user;
+}
 let cloudSaving = false;
 let cloudReservations = [];
 let localStoreBackup;
@@ -103,6 +110,7 @@ async function loadCloud() {
     try { await loadSyncedLists(); } catch (error) { notify(error.message); }
     state.favorites = state.favorites.filter(id => activeIds.has(id));
     try { await refreshCloudOrders(); } catch (error) { notify(error.message); }
+    verifiedUser=user;
     cloudReady = true;
     document.querySelector('nav').hidden = false;
     document.querySelector('.header-actions').hidden = false;

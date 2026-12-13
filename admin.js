@@ -6,6 +6,17 @@ function publicationBadges(product) {
 }
 const contentKey = 'lamsa-custom-content-v2';
 const catalogLists = {categories, products, banners};
+function adminCustomerContact(phone,name,orderId='') {
+  if (!previewAsManager || !phone) return escape(phone || '');
+  const digits=normalizePhone(String(phone)).replace(/\D/g,'').replace(/^0/,'964');
+  if(!/^\d{8,15}$/.test(digits))return escape(phone);
+  const message=encodeURIComponent('Hello ' + (name || '') + (orderId ? ' about order ' + orderId : '') + ' from MEME.');
+  const safePhone=escape(String(phone));
+  return '<a href="tel:' + safePhone + '">' + safePhone + '</a><div class="chips">' +
+    '<a class="button secondary" href="tel:' + safePhone + '">Phone call</a>' +
+    '<a class="button secondary" href="https://wa.me/' + digits + '?text=' + message + '" target="_blank" rel="noopener">WhatsApp chat</a>' +
+    '<a class="button secondary" href="https://wa.me/' + digits + '" target="_blank" rel="noopener" title="If WhatsApp calling is unavailable, call from the chat">WhatsApp call (from chat)</a></div>';
+}
 function withoutDemoItems(kind, items, accountingProductIds = new Set()) {
   if (kind === 'categories') {
     return items.filter(item => !demoCategories.some(([id,name]) =>
@@ -22,7 +33,7 @@ function withoutDemoItems(kind, items, accountingProductIds = new Set()) {
   }
   return items;
 }
-try {
+if(document.body.dataset.siteRole==='manager')try {
   const saved = JSON.parse(localStorage.getItem(contentKey));
   const previous = saved ? null : JSON.parse(localStorage.getItem('lamsa-custom-content-v1'));
   const book = JSON.parse(localStorage.getItem('lamsa-operations-v1'));
@@ -49,8 +60,9 @@ function managementPage(param = '') {
     ['manage/products','المنتجات',products.filter(p => !p.deleted).length + ' منتج'],
     ['manage/banners','أشرطة الإعلانات',banners.length + ' إعلان'],
     ['audit','سجل الإدارة والبلاغات','مراجعة القرارات والتعديلات'],
-    ['manage-accounts','إدارة الحسابات','الموافقة على حسابات الزبائن'],
-    ['orders','الطلبات',pending + ' طلب قيد المتابعة'],
+    ['notifications','الإشعارات','متابعة الطلبات وإرسال إشعار للمستخدمين'],
+    ['manage-accounts','إدارة الحسابات',reviewAccounts.filter(r=>r.account.status==='pending').length+' حساب معلّق'],
+    ['orders','الطلبات',state.orders.filter(o=>o.status==='pending').length+' طلب جديد · '+pending+' قيد المتابعة'],
     ['operations','المحاسبة وإدارة المخازن','فواتير ومخزون وصندوق وأرباح'],
     ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],
     ['settings','إعدادات المتجر','الاسم والتواصل والتوصيل']
@@ -81,41 +93,100 @@ function productPhotoPreview() {
     <p data-photo-preview-status role="status"></p>
     <img data-photo-preview-image alt="معاينة صورة المنتج بعد الترتيب" hidden
       style="width:min(100%,260px);height:auto;border-radius:12px">
+    <div class="chips"><button type="button" class="secondary" data-photo-original hidden>استخدام الأصل</button><button type="button" class="secondary" data-photo-retry hidden>إعادة المعالجة</button></div>
   </div>`;
 }
 
 const productPhotoRequests = new WeakMap();
+const productPhotoOriginals = new WeakMap();
 async function previewProductPhoto(form) {
   const box = form.querySelector('[data-photo-preview]');
   if (!box) return;
-  const request = {};
+  const request = {busy:true};
   productPhotoRequests.set(form,request);
   const file = form.elements.image.files[0];
   const status = box.querySelector('[data-photo-preview-status]');
   const image = box.querySelector('[data-photo-preview-image]');
+  const originalButton=box.querySelector('[data-photo-original]');
+  const retryButton=box.querySelector('[data-photo-retry]');
   box.hidden = !file;
   image.hidden = true;
   image.removeAttribute('src');
-  if (!file) return;
+  if (!file) {request.busy=false;return;}
+  productPhotoOriginals.set(form,file);
+  originalButton.hidden=false;
   status.textContent = 'جاري ترتيب الصورة…';
   try {
-    const enhance = !form.elements.keepOriginalPhoto?.checked;
-    const {src,backgroundRemoved} = await readCatalogImage(file,enhance,true);
+    const {src,backgroundRemoved} = await readCatalogImage(file,form.dataset.content!=='banners'&&!form.elements.keepOriginalPhoto?.checked,true);
     if (!form.isConnected || productPhotoRequests.get(form) !== request) return;
     image.src = src;
     image.hidden = false;
+    const processedFile=new File([await (await fetch(src)).blob()],file.name,{type:'image/webp'});
+    if(productPhotoRequests.get(form)!==request)return;
+    const transfer=new DataTransfer(); transfer.items.add(processedFile); form.elements.image.files=transfer.files;
+    haApprovedPhoto.set(form,processedFile);
+    selectCover(form,processedFile,src);
     status.textContent = backgroundRemoved ? 'تمت إزالة الخلفية وترتيب الصورة.' :
-      enhance ? 'تعذّر فصل الخلفية، فبقيت خلفية الصورة كما هي.' : 'تم اختيار إبقاء الخلفية الأصلية.';
+      'تعذّر فصل الخلفية، فبقيت خلفية الصورة كما هي.';
+    if(form.dataset.content==='banners')status.textContent='تم تجهيز الصورة.';
+    retryButton.hidden=backgroundRemoved||form.dataset.content==='banners';
   } catch (error) {
-    if (form.isConnected && productPhotoRequests.get(form) === request) status.textContent = error.message;
-  }
+    if (form.isConnected && productPhotoRequests.get(form) === request) {
+      const original=productPhotoOriginals.get(form);
+      if(original)restoreProductPhoto(form,false);
+      status.textContent = (error.message || 'تعذّرت معالجة الصورة.') + ' تم الاحتفاظ بالأصل.';
+      retryButton.hidden=false;
+    }
+  } finally {request.busy=false}
 }
 
 document.addEventListener('change', event => {
   const {form,name} = event.target;
-  if (form && ['products','quick-product'].includes(form.dataset.content) &&
-      ['image','keepOriginalPhoto'].includes(name)) previewProductPhoto(form);
+  if(form?.dataset.content && event.target.matches('[data-camera-image]') && event.target.files?.[0]) {
+    const transfer=new DataTransfer();transfer.items.add(event.target.files[0]);form.elements.image.files=transfer.files;event.target.value='';previewProductPhoto(form);return;
+  }
+  if(form && ['products','quick-product','banners'].includes(form.dataset.content)){
+    if(name==='image')previewProductPhoto(form);
+    if(name==='keepOriginalPhoto' && form.elements.image.files.length)restoreProductPhoto(form,!event.target.checked);
+  }
 });
+
+document.addEventListener('click',event=>{
+  const picker=event.target.closest('[data-image-picker]');
+  if(picker){const input=picker.form?.elements.image;if(input)input.click();return}
+  const capture=event.target.closest('[data-image-capture]');
+  if(capture){const input=capture.form?.querySelector('[data-camera-image]');if(input)input.click();return}
+  const original=event.target.closest('[data-photo-original]');
+  if(original)restoreProductPhoto(original.form,false);
+  const retry=event.target.closest('[data-photo-retry]');
+  if(retry)restoreProductPhoto(retry.form,true);
+});
+
+function restoreProductPhoto(form,retry){
+  const file=productPhotoOriginals.get(form);
+  if(!file)return;
+  const transfer=new DataTransfer();
+  transfer.items.add(file);
+  form.elements.image.files=transfer.files;
+  if(form.elements.keepOriginalPhoto)form.elements.keepOriginalPhoto.checked=!retry;
+  if(retry)return previewProductPhoto(form);
+  productPhotoRequests.delete(form);
+  haApprovedPhoto.set(form,form.elements.image.files[0]);
+  const img=form.querySelector('[data-photo-preview-image]');
+  const url=URL.createObjectURL(file);
+  img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+  img.src=url;
+  img.hidden=false;
+  selectCover(form,file,null);
+  form.querySelector('[data-photo-preview-status]').textContent='تم اختيار الصورة الأصلية.';
+  form.querySelector('[data-photo-retry]').hidden=false;
+}
+
+function productPhotoControls(label,required=false) {
+  return `<label>${label}<input name="image" type="file" accept="${imageTypes}" ${required?'required':''} hidden></label>
+    <div class="chips"><button type="button" data-image-picker>رفع صورة</button><button type="button" class="secondary" data-image-capture>التقاط صورة</button></div>
+    <input data-camera-image type="file" accept="${imageTypes}" capture="environment" hidden>`;
+}
 
 function newProductCategoryFields() {
   return `<details class="panel">
@@ -130,7 +201,7 @@ function quickProductForm() {
   return `<form class="panel narrow" data-content="quick-product">
     <h2>إضافة منتج سريع</h2>
     <button type="button" class="secondary" data-ha-product>HA مساعد</button>
-    <label>صورة المنتج (اختياري)<input name="image" type="file" accept="${imageTypes}"></label>
+    ${productPhotoControls('صورة المنتج (اختياري)')}
     ${productPhotoPreview()}
     <label>الرقم التسلسلي (اختياري)<input name="serialNumber" dir="ltr" maxlength="128" autocomplete="off"></label>
     <button class="secondary" type="button" data-scan-barcode>مسح الرقم التسلسلي بالكاميرا</button>
@@ -153,6 +224,7 @@ async function saveQuickProduct(form,data) {
   const name = String(data.get('name') || '').trim();
   const fields = [['purchaseCost',0,1000000000],['price',1,1000000000],['stock',0,1000000]];
   const product = {name,category:'',image:'quick-product-placeholder',quickAdded:true,publishedOn:[]};
+  for(const key of ['brand','size','description','usage'])if(data.get(key))product[key]=data.get(key);
   for (const [key,min,max] of fields) {
     const raw = data.get(key);
     const value = Number(raw);
@@ -181,6 +253,7 @@ async function saveQuickProduct(form,data) {
   submit.disabled = true;
   try {
     const file = data.get('image');
+    if(productPhotoRequests.get(form)?.busy)throw Error('انتظر تجهيز الصورة.');
     if (file?.size) product.image = await readCatalogImage(file, form.elements.image.files[0] !== haApprovedPhoto.get(form));
     const categoryImage = newCategoryName && newCategoryImage?.size ?
       await readCatalogImage(newCategoryImage) : 'quick-product-placeholder';
@@ -191,13 +264,16 @@ async function saveQuickProduct(form,data) {
       nextCategories = [...categories,[product.category,newCategoryName,categoryImage]];
     } else product.category = category;
     product.serialNumber = serialNumber;
-    product.id = 'custom-' + crypto.randomUUID();
+    product.id = form.dataset.haProductId || 'custom-' + crypto.randomUUID();
+    if(products.some(p=>p.id===product.id))return products.find(p=>p.id===product.id);
     recordProductOpening(product,product.stock);
     try { await persistCatalog('products',[...products,product],nextCategories); }
     catch (error) { throw new Error(error.message || 'تعذّر الحفظ في Supabase.'); }
     location.hash = 'manage/products';
     notify('تمت إضافة المنتج.');
+    return product;
   } catch (error) {
+    if(form.dataset.haProductSave)throw error;
     notify(error.message || 'تعذّر الحفظ.');
   } finally {
     submit.disabled = false;
@@ -267,7 +343,7 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
       <a class="button secondary" href="#manage/${kind}:${id}">${['soon','expired'].includes(alert) ? 'تعديل الصلاحية' : 'تعديل'}</a>
       ${kind === 'products' ? `<a class="button secondary" href="#manage/products:copy-${id}">نسخ المنتج</a> <a class="button secondary" href="#operations/marketing:${id}">تجهيز للنشر</a>` : ''}
       ${kind === 'products' && ['soon','expired'].includes(alert) ? `<button type="button" class="secondary" data-expiry-hide="${id}">${item.hidden ? 'إظهار المنتج' : 'إخفاء المنتج'}</button>` : ''}${moves}
-      ${['products','categories'].includes(kind) ? `<button type="button" class="secondary" data-catalog-delete="${kind}" data-catalog-id="${escape(id)}">حذف</button>` : ''}
+      ${['products','categories','banners'].includes(kind) ? `<button type="button" class="secondary" data-catalog-delete="${kind}" data-catalog-id="${escape(id)}">حذف</button>` : ''}
       </div></article>`;
   }).join('');
   return rows || '<p class="panel">ماكو عناصر للعرض.</p>';
@@ -314,15 +390,16 @@ function catalogForm(kind, item, index, copyId = '') {
     <label>تاريخ انتهاء الصلاحية (اختياري)<input name="expiry" type="text" dir="ltr" maxlength="10" placeholder="DD/MM/YYYY" aria-describedby="expiry-format" value="${escape(displayExpiry(item?.expiry))}"></label>
     <small id="expiry-format">يوم / شهر / سنة</small>
     <label>الوصف<textarea name="description" maxlength="600">${escape(item?.description || '')}</textarea></label>
-    <label>صور إضافية للمنتج <small>اختياري، حتى 3 صور</small><input type="file" name="gallery" accept="${imageTypes}" multiple></label>
-    ${item?.gallery?.length ? `<small>${item.gallery.length} صور إضافية محفوظة. اختيار صور جديدة يستبدلها.</small>` : ''}`;
+    `;
   return `<form class="panel narrow" data-content="${kind}" data-index="${item && !copyId ? index : ''}" data-copy-id="${escape(copyId)}">
     <h2>${copyId ? 'نسخ المنتج' : item ? 'تعديل' : 'إضافة'}</h2>
     <label>${isBanner ? 'عنوان الإعلان' : kind === 'products' ? 'الاسم بالعربي' : 'الاسم'}<input name="name" maxlength="80" required value="${escape(name || '')}"></label>
     ${!isBanner ? `<label>الاسم بالإنجليزية (اختياري)<input name="nameEn" maxlength="80" dir="ltr" value="${escape(isCategory ? item?.[3] || '' : item?.nameEn || '')}"></label>` : ''}
-    ${category}${extra}${image ? photo(image,'الصورة الحالية','thumb') : ''}
-    <label>${image ? 'استبدال الصورة' : 'الصورة الرئيسية'}<input name="image" type="file" accept="${imageTypes}" ${item ? '' : 'required'}></label>
-    ${kind === 'products' ? '<button type="button" class="secondary" data-ha-product>HA مساعد</button>' + productPhotoPreview() : ''}
+    ${category}${extra}
+    ${isBanner ? `<label>مكان الإعلان<select name="placement">${Object.entries(bannerPlaces).map(([key,title])=>`<option value="${key}" ${item?.placement===key?'selected':''}>${title}</option>`).join('')}</select></label><label><input type="checkbox" name="hidden" ${item?.hidden?'checked':''}> إخفاء الإعلان</label>` : ''}
+    ${!isCategory?mediaEditor(isBanner):''}${isCategory && image ? photo(image,'الصورة الحالية','thumb') : ''}
+    ${productPhotoControls(image ? 'استبدال الصورة الرئيسية' : 'الصورة الرئيسية',!item)}
+    ${kind === 'products' ? '<button type="button" class="secondary" data-ha-product>HA مساعد</button>' + productPhotoPreview() : isBanner ? productPhotoPreview() : ''}
     ${kind === 'products' ? `<section class="panel" data-product-post-art="${escape(image || '')}">
       <h3>صور النشر التلقائية</h3>
       <label><input type="checkbox" name="keepOriginalPhoto"> إبقاء خلفية الصور المرفوعة</label><p data-post-art-message role="status"></p>
@@ -354,16 +431,37 @@ async function persistCatalog(kind, next, nextCategories) {
 
 async function deleteCatalogItem(kind,id) {
   if (!previewAsManager) return;
-  if (kind === 'products') {
+  if(kind==='banners'){
+    if(!banners[Number(id)]||!confirm('حذف الإعلان؟'))return;
+    await persistCatalog('banners',banners.filter((_,i)=>i!==Number(id)));
+  } else if (kind === 'products') {
     const item = products.find(p => p.id === id && !p.deleted);
     if (!item || !window.confirm('تحذف «' + item.name + '» من المتجر؟ تبقى حركات المخزون والفواتير محفوظة.')) return;
     await writeCatalogSnapshot({products:products.map(p => p === item ? {...p,deleted:true,hidden:true} : p)});
   } else if (kind === 'categories') {
     const section = categories.find(([key]) => key === id);
-    if (!section || !window.confirm('تحذف قسم «' + section[1] + '»؟ منتجاته تبقى بالمتجر بدون قسم.')) return;
+    const attachedProducts = products.filter(product => !product.deleted && product.category === id);
+    let destination = '';
+    if (attachedProducts.length) {
+      const destinations = categories.filter(([key]) => key !== id);
+      if (!destinations.length) { notify('أضف قسماً آخر أولاً.'); return; }
+      const picker=document.createElement('dialog');
+      picker.innerHTML='<form method="dialog"><label>نقل المنتجات إلى<select required><option value="">اختر القسم</option>'+
+        destinations.map(([key,name])=>'<option value="'+escape(key)+'">'+escape(name)+'</option>').join('')+
+        '</select></label><button value="ok">نقل وحذف</button> <button value="cancel" formnovalidate>إلغاء</button></form>';
+      document.body.append(picker);
+      const closed=new Promise(resolve=>picker.onclose=resolve);
+      picker.showModal();
+      await closed;
+      const choice=picker.querySelector('select').value;
+      picker.remove();
+      if(picker.returnValue!=='ok'||!categories.some(([key])=>key===choice&&key!==id))return;
+      destination = choice;
+    }
+    if (!section || (!destination && !window.confirm('تحذف قسم «' + section[1] + '»؟'))) return;
     await writeCatalogSnapshot({
       categories:categories.filter(([key]) => key !== id),
-      products:products.map(product => product.category === id ? {...product,category:''} : product),
+      products:products.map(product => product.category === id ? {...product,category:destination} : product),
       banners:banners.map(banner => banner.route === 'shop/' + id ? {...banner,route:'shop'} : banner)
     });
   } else return;
@@ -447,7 +545,8 @@ async function mergeCatalogBackup(backup) {
     if (integer(item.purchaseCost)) product.purchaseCost = item.purchaseCost;
     if (integer(item.old) && item.old > item.price) product.old = item.old;
     if (item.detail) product.detail = catalogBackupImage(item.detail);
-    if (Array.isArray(item.gallery)) product.gallery = item.gallery.slice(0,3).map(catalogBackupImage);
+    if (Array.isArray(item.gallery)) product.gallery = item.gallery.map(catalogBackupImage);
+    if (Array.isArray(item.videos)) product.videos=item.videos.filter(validVideo);
     if (Array.isArray(item.shades)) product.shades = item.shades.filter(shade => typeof shade === 'string' && !/[<>"&]/.test(shade)).slice(0,30);
     if (Array.isArray(item.variants)) {
       const names = new Set();
@@ -617,10 +716,16 @@ async function saveCatalogItem(form, data) {
     const isCategory = kind === 'categories';
     const enhance = kind === 'products' && !data.has('keepOriginalPhoto') &&
       form.elements.image.files[0] !== haApprovedPhoto.get(form);
-    const image = file?.size ? await readCatalogImage(file,enhance)
-      : isCategory ? source?.[2] || source?.[0] : source?.image;
+    const draft=mediaDrafts.get(form);
+    if(draft?.busy || productPhotoRequests.get(form)?.busy) throw Error('انتظر تجهيز الصورة.');
+    if(draft && draft.item!==source) throw Error('تغيّر الكتالوج. أعد فتح المنتج.');
+    const mediaBox=form.querySelector('[data-media]');
+    if(mediaBox)mediaBox.disabled=true;
+    const primary=file?.size && draft?.selected!==form.elements.image.files[0] ? await readCatalogImage(file,enhance) : null;
+    const media=isCategory ? {image:primary || source?.[2] || source?.[0]} : galleryFields(draft,source,primary);
+    const {image,gallery}=media;
     if (!image) throw new Error('اختار صورة رئيسية.');
-    const id = 'custom-' + crypto.randomUUID();
+    const id = kind === 'products' && form.dataset.haProductId ? form.dataset.haProductId : 'custom-' + crypto.randomUUID();
     let item, nextCategories;
     if (isCategory) {
       item = [previous?.[0] || id,name,image,data.get('nameEn')?.trim() || ''];
@@ -637,9 +742,6 @@ async function saveCatalogItem(form, data) {
       } else if (!(source && !source.category && !category) && !categories.some(([id]) => id === category)) {
         throw new Error('اختار قسم موجود أو أضف قسم جديد.');
       }
-      const files = data.getAll('gallery').filter(file => file.size);
-      if (files.length > 3) throw new Error('اختار 3 صور إضافية كحد أقصى.');
-      const gallery = files.length ? await Promise.all(files.map(file => readCatalogImage(file,enhance))) : source?.gallery;
       const price = Number(data.get('price'));
       const cost = Number(data.get('purchaseCost'));
       const stock = Number(data.get('stock'));
@@ -675,16 +777,28 @@ async function saveCatalogItem(form, data) {
         throw new Error('كمية الدرجة أقل من الكمية الموجودة بالسلة.');
       }
       if (!previous) recordProductOpening(item,stock);
-      if (file?.size) delete item.detail;
+      if (!media.detail) delete item.detail;
+      if(draft){
+        item.videos=await saveVideos(draft);
+        delete item.video;
+      }
     } else {
-      item = {title:name,copy,image,route:'shop/' + category};
+      item = {...source,title:name,copy,image,gallery,route:'shop/' + category,placement:data.get('placement'),hidden:data.has('hidden')};
     }
     const next = [...list];
     if (previous && list[index] !== previous) throw new Error('تغيّر ترتيب العناصر. افتح العنصر من جديد.');
     if (previous) next[index] = item;
+    else if(kind==='products' && next.some(p=>p.id===item.id))return next.find(p=>p.id===item.id);
     else next.push(item);
     try { await persistCatalog(kind,next,nextCategories); }
     catch (error) { throw new Error(error.message || 'تعذّر الحفظ في Supabase.'); }
+    if (form.dataset.haProductSave === 'true') {
+      if(form.isConnected){
+        if(previous)render();
+        else location.hash='manage/products:'+item.id;
+      }
+      return item;
+    }
     if (form.isConnected) {
       if (kind === 'products' && !previous) location.hash = 'manage/products:' + item.id;
       else if (kind === 'products') render();
@@ -692,11 +806,37 @@ async function saveCatalogItem(form, data) {
     }
     notify('تم الحفظ');
   } catch (error) {
+    if (form.dataset.haProductSave === 'true') throw error;
     notify(error.message || 'تعذّر الحفظ.');
   } finally {
+    const box=form.querySelector('[data-media]');
+    if(box&&!mediaDrafts.get(form)?.busy)box.disabled=false;
     button.disabled = false;
   }
 }
+
+window.saveAssistantProduct = async function(form, fields, imageFile, id) {
+  if (!previewAsManager || !form?.isConnected || !['products','quick-product'].includes(form.dataset.content)) throw new Error('افتح نموذج إضافة منتج من لوحة الإدارة أولاً.');
+  for (const [name,value] of Object.entries(fields)) {
+    const control = form.elements.namedItem(name);
+    if (control) control.value = value;
+  }
+  if (imageFile) {
+    const transfer = new DataTransfer();
+    transfer.items.add(imageFile);
+    form.elements.image.files = transfer.files;
+    haApprovedPhoto.set(form,imageFile);
+  }
+  const required = [...form.querySelectorAll('[required]')];
+  const missing = required.filter(control => !control.checkValidity());
+  if (missing.length) throw new Error('أكمل الحقول المطلوبة: ' + missing.map(control => control.labels?.[0]?.textContent || control.name).join('، '));
+  form.dataset.haProductSave='true';
+  form.dataset.haProductId=id;
+  const data=new FormData(form);
+  for(const key of ['brand','size','description','usage'])if(fields[key])data.set(key,fields[key]);
+  try { return await saveCatalogItem(form,data); }
+  finally {delete form.dataset.haProductSave;delete form.dataset.haProductId}
+};
 
 let stopProductBarcodeScan;
 

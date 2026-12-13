@@ -245,4 +245,4 @@ fieldset label{padding:6px 0}
   .product-grid .card strong,.product-grid .card .price,.product-grid .card button{font-size:11px}
 }
 
-nav[hidden], .header-actions[hidden] { display: none; }
+#meme-unread[hidden], .hero[hidden], nav[hidden], .header-actions[hidden] { display: none; }

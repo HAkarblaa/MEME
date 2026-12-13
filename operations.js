@@ -1,6 +1,6 @@
 const operationsKey = 'lamsa-operations-v1';
 let operations = {batches:[], entries:[], campaigns:[]};
-try { operations = JSON.parse(localStorage.getItem(operationsKey)) || operations; } catch {}
+try { if(document.body.dataset.siteRole==='manager')operations = JSON.parse(localStorage.getItem(operationsKey)) || operations; } catch {}
 const warehouseNames = {main:'المخزن الرئيسي', branch:'الفرع'};
 const entryNames = {
   opening:'رصيد افتتاحي للصندوق', stockOpening:'رصيد افتتاحي للمخزن', purchase:'شراء', sale:'بيع', transfer:'تحويل مخزني', count:'تسوية جرد',
@@ -468,6 +468,7 @@ function startOperations() {
     try {
       const next = includeProductOpenings(structuredClone(operations));
       const entry = applyOperation(next,form.dataset.operation,new FormData(form));
+      if(!confirm('تأكيد حفظ الحركة المالية أو المخزنية؟'))return;
       await saveOperations(next);
       location.hash = 'operations/' + (['receipt','payment','opening','expense','withdrawal'].includes(entry.kind) ? 'cash' : 'reports');
       notify('تم الحفظ');

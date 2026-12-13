@@ -1,0 +1,6 @@
+MEME-Android-Studio*.zip
+server/node_modules/
+server/.env*
+server/vapid.json
+server/*.sqlite*
+server/videos/

@@ -42,7 +42,7 @@ let checkoutDraft = null;
 let guestOrderId = "";
 try { guestOrderId = sessionStorage.getItem("meme-guest-order") || ""; } catch {}
 state.coupon = false;
-let slide = 0;
+
 let timer;
 let noticeTimer;
 
@@ -119,17 +119,6 @@ function categoryCards() {
 function searchBox() {
   return '<label class="search">بحث المنتجات<input id="search" type="search" placeholder="ابحثي عن منتج…"></label>';
 }
-function updateBanner() {
-  const banner = document.querySelector('#banner');
-  if (!banner) return;
-  const b = banners[slide];
-  if (!b) return;
-  banner.innerHTML = '<a class="hero" href="#' + b.route + '"><div><h1>' + escape(b.title) +
-    '</h1><span class="button">' + escape(b.copy) + '</span></div>' + photo(b.image,'','',true) + '</a>';
-  localize(banner);
-  document.querySelectorAll('[data-slide]').forEach((button,i) =>
-    button.setAttribute('aria-pressed',String(i === slide)));
-}
 function homeCategoryRail() {
   return '<div class="cat-rail">' + categories.map(category => {
     const [id,,image] = category;
@@ -139,11 +128,9 @@ function homeCategoryRail() {
 }
 function home() {
   const recent = products.filter(p => productVisible(p)).reverse().slice(0,6);
-  return '<h1 class="shop-title">الرئيسية</h1>' + searchBox() + '<div id="home-content"><div id="banner"></div><div class="dots" aria-label="العروض">' +
-    banners.map((_,i) => '<button data-slide="' + i + '" aria-label="عرض ' + (i+1) + '"></button>').join('') +
-    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div>' +
+  return '<h1 class="shop-title">الرئيسية</h1>' + searchBox() + '<div id="home-content">' + bannerStrip('home') + '<div class="strip home-delivery">توصيل لكل المحافظات</div>' +
     (categories.length ? '<div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + homeCategoryRail() : '') +
-    '<div class="row"><h2>وصل حديثاً</h2><a href="#shop">عرض الكل</a></div>' + cards(recent) +
+    bannerStrip('sections') + '<div class="row"><h2>وصل حديثاً</h2><a href="#shop">عرض الكل</a></div>' + cards(recent) +
     '<div class="row"><h2>عروض مميزة</h2><a href="#shop/offers">عرض الكل</a></div>' +
     cards(products.filter(p => p.old || p.category === 'offers')) + '</div><div id="results" hidden></div>';
 }
@@ -221,9 +208,10 @@ function detail(id) {
   const specs = [['الماركة',p.brand],['الدرجة',p.shadeName],['الحجم',p.size],['نوع البشرة',p.skin],['درجة التغطية',p.coverage],['طريقة الاستخدام',p.usage]]
     .filter(([,value]) => value).map(([key,value]) => '<div class="line"><strong>' + key + '</strong> · <span>' + escape(value) + '</span></div>').join('');
   const images = [...new Set([p.detail || p.image,p.image,...(p.gallery || [])])];
+  const videos=videoSlides(p);
   const gallery = '<div class="product-photos" id="product-photos" tabindex="0" aria-label="صور المنتج">' +
-    images.map((src,index) => '<div class="depth-slide">' + photo(src,productName(p),'detail',index === 0) + '</div>').join('') + '</div>' +
-    (images.length > 1 ? '<div class="row gallery-controls"><button type="button" class="secondary" data-photo-step="-1" aria-label="الصورة السابقة">‹</button>' +
+    images.map((src,index) => '<div class="depth-slide">' + photo(src,productName(p),'detail',index === 0) + '</div>').join('') + videos + '</div>' +
+    (images.length > 1 || videos ? '<div class="row gallery-controls"><button type="button" class="secondary" data-photo-step="-1" aria-label="الصورة السابقة">‹</button>' +
       '<button type="button" class="secondary" data-photo-step="1" aria-label="الصورة التالية">›</button></div>' : '');
   return '<section class="narrow"><div class="chips"><a class="button secondary" href="#shop' + (categories.some(([id]) => id === p.category) ? '/' + p.category : '') +
     '">رجوع</a>' + storeLink + '</div><h1>' + escape(productName(p)) + '</h1>' + gallery +
@@ -348,7 +336,7 @@ function orderContent(id) {
     '<a class="panel row order-list-row" href="#order/' + escape(order.id) + '"><span>طلب <bdi>#' + escape(order.id) +
     '</bdi></span><span>' + money(order.total) + '</span><span class="status">' +
     orderStatuses[order.status || 'confirmed'] + '</span></a>').join('') : '<p>ماكو طلبات حالياً.</p>');
-  const order = state.orders.find(item => item.id === id);
+  const order = state.orders.find(item => String(item.id) === String(id));
   if (!order) return '<h1>الطلب غير موجود</h1>';
   const status = order.status || 'confirmed';
   const editor = previewAsManager && !['cancelled','delivered'].includes(status) ? '<form class="panel" id="order-status" data-order="' + escape(id) +
@@ -361,8 +349,10 @@ function orderContent(id) {
   ).join('') + '</div>' : '';
   return '<h1>' + orderStatuses[status] + '</h1><div class="panel"><p>رقم الطلب <bdi>#' + escape(order.id) + '</bdi></p>' +
     '<p><span>المحافظة</span> ' + escape(translate(order.province)) + '</p><p><span>الإجمالي</span> ' + money(order.total) +
-    '</p><p>الدفع عند الاستلام</p>' + (previewAsManager ? '<p>' + escape(order.name) + ' · ' + escape(order.phone) + '</p><p>' + escape(order.address) + '</p>' : '') + '</div>' +
-    items + editor + '<a class="button" href="#orders">' + orderLabel + '</a>';
+    '</p><p>الدفع عند الاستلام</p>' + (previewAsManager ? '<p>' + escape(order.name) + ' · ' + adminCustomerContact(order.phone,order.name,order.id) + '</p><p>' + escape(order.address) + '</p>' : '') + '</div>' +
+    items + editor + (!previewAsManager&&state.profile&&status==='pending'&&cloud.push?
+      '<button class="secondary" data-request-cancel="'+escape(id)+'">طلب إلغاء الطلب</button><p data-cancel-result role="status"></p>':'')+
+    '<a class="button" href="#orders">' + orderLabel + '</a>';
 }
 function storeBackground() {
   const color = state.settings.background;
@@ -372,6 +362,8 @@ function render(scroll = false) {
   if (!cloudReady) return;
   const {path,param} = route();
   view.dataset.page = path;
+  const bottomNavigation = document.querySelector('body > nav');
+  if (bottomNavigation) bottomNavigation.hidden = ['order','guest-order'].includes(path);
   const deletedIds = new Set(products.filter(p => p.deleted).map(p => p.id));
   state.cart = state.cart.filter(line => !deletedIds.has(line.id));
   state.favorites = state.favorites.filter(id => !deletedIds.has(id));
@@ -387,16 +379,15 @@ function render(scroll = false) {
   pages['saved-searches'] = savedSearchPage;
   pages['manage-accounts'] = accountManagement;
   pages.operations = () => operationsPage(param);
+  if(!previewAsManager)for(const page of ['manage','operations','settings','manage-accounts','audit','expiry-notifications'])delete pages[page];
   view.innerHTML = Object.hasOwn(pages,path) ? pages[path]() : '<h1>الصفحة غير موجودة</h1><a href="#home">الرئيسية</a>';
-  if (path === 'home') {
-    updateBanner();
-    if (banners.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => {
-      if (!document.hidden && !document.querySelector('#home-content').matches(':focus-within')) {
-        slide = (slide+1) % banners.length;
-        updateBanner();
-      }
-    }, 6500);
-  }
+  if(['shop','categories'].includes(path))view.insertAdjacentHTML('afterbegin',bannerStrip(path));
+  const strips=view.querySelectorAll('[data-strip]');
+  if(strips.length&&!matchMedia('(prefers-reduced-motion: reduce)').matches) timer=setInterval(()=>{
+    for(const strip of strips)if(!document.hidden&&!strip.matches(':focus-within'))rotateStrip(strip);
+  },6500);
+  const mediaForm=view.querySelector('form[data-content]');
+  if(mediaForm)startMediaEditor(mediaForm);
   if (path === 'shop') {
     if (searchToRestore) document.querySelector('#search').value = searchToRestore;
     searchToRestore = '';
@@ -460,6 +451,16 @@ view.addEventListener('click', async event => {
   if (button.hasAttribute('data-stop-barcode')) { stopProductBarcodeScan?.(); return; }
   const data = button.dataset;
   if (button.hasAttribute('data-cancel-checkout')) { checkoutDraft = null; location.hash = 'cart'; return; }
+  if(data.requestCancel&&!previewAsManager&&state.profile){
+    if(button.disabled||!confirm('إرسال طلب الإلغاء للإدارة؟ يبقى الطلب فعالاً لحين موافقتهم.'))return;
+    const result=view.querySelector('[data-cancel-result]');
+    button.disabled=true;
+    try{
+      cloudResult(await cloud.push({op:'requestCancellation',order:data.requestCancel}));
+      result.textContent='تم إبلاغ الإدارة. الطلب بانتظار قرار الإلغاء.';
+    }catch(error){button.disabled=false;result.textContent='لم يُرسل طلب الإلغاء. '+error.message}
+    return;
+  }
   if (data.workspaceBackup !== undefined && previewAsManager) {
     if (button.disabled) return;
     button.disabled = true;
@@ -524,7 +525,8 @@ view.addEventListener('click', async event => {
   }
   if (data.move) { moveCatalogItem(data.move); return; }
   if (data.add) addProduct(data.add,'',1);
-  if (data.slide !== undefined) { slide = Number(data.slide); updateBanner(); }
+  if (data.slide !== undefined) rotateStrip(button.closest('[data-strip]'),Number(data.slide));
+  if(data.playVideo){playProductVideo(button);return;}
   if (data.favorite) {
     const id = data.favorite;
     if (button.disabled) return;
@@ -546,6 +548,7 @@ view.addEventListener('click', async event => {
     state.cart.splice(Number(data.remove),1);
     if (!state.cart.length) state.coupon = false;
   } else if (data.logout !== undefined) {
+    await detachDevice();
     try { cloudResult(await cloud.auth.signOut()); }
     catch { notify('تعذّر تسجيل الخروج.'); return; }
     checkoutDraft = null;
@@ -561,6 +564,7 @@ view.addEventListener('submit', async event => {
   const form = event.target;
   const data = new FormData(form);
   if (form.id === 'login' || form.id === 'signup') {
+    if(previewAsManager && form.id==='signup')return;
     const button = form.querySelector('[type=submit]');
     const message = form.querySelector('[data-auth-message]');
     if (button.disabled) return;
@@ -588,7 +592,7 @@ view.addEventListener('submit', async event => {
     const button = form.querySelector('button');
     if (button.disabled) return;
     button.disabled = true;
-    try { await sendStoreNotice(data); render(); notify('تم إرسال الإشعار.'); }
+    try { await sendStoreNotice(data,form); }
     catch (error) { notify(error.message); }
     finally { button.disabled = false; }
   } else if (form.dataset.reviewAccount && previewAsManager) {
@@ -609,12 +613,14 @@ view.addEventListener('submit', async event => {
   } else if (form.id === 'add-form') {
     addProduct(form.dataset.product,data.get('shade'),Number(data.get('qty')));
   } else if (form.id === 'checkout' && state.cart.length) {
+    if((typeof roleBlocked==='function'&&roleBlocked())||previewAsManager){notify('معاينة فقط. سجّل الخروج من الإدارة قبل الطلب.');return}
     checkoutDraft = Object.fromEntries(['name','phone','province','address'].map(field => [field,data.get(field).trim()]));
     checkoutDraft.token = crypto.randomUUID();
     if (!checkoutDraft.name || !checkoutDraft.address) { notify('أكمل الاسم والعنوان.'); return; }
     location.hash = 'review';
     if (route().path === 'review') render(true);
   } else if (form.id === 'confirm-order' && checkoutDraft && state.cart.length) {
+    if((typeof roleBlocked==='function'&&roleBlocked())||previewAsManager)return;
     const button = form.querySelector('button');
     if (button.disabled) return;
     button.disabled = true;
@@ -648,9 +654,10 @@ view.addEventListener('submit', async event => {
     render();
     notify('تم حفظ إعدادات المتجر');
   } else if (form.id === 'order-status' && previewAsManager) {
-    const order = state.orders.find(item => item.id === form.dataset.order);
+    const order = state.orders.find(item => String(item.id) === form.dataset.order);
     const status = data.get('status');
     if (!order || !Object.hasOwn(orderStatuses,status)) return;
+    if(status!==order.status&&!confirm('تأكيد تغيير حالة الطلب إلى '+orderStatuses[status]+'؟'))return;
     try {
       cloudResult(await cloud.rpc('lamsa_order_status',{target_order:order.id,next_status:status}));
       await loadCloud();
@@ -746,7 +753,7 @@ window.addEventListener('hashchange', async () => {
   if (route().path === 'notifications') {
     try { await loadInbox(); } catch (error) { notify(error.message); }
   }
-  if (route().path === 'manage-accounts' && previewAsManager) {
+  if (['manage-accounts','manage'].includes(route().path) && previewAsManager) {
     try { await refreshAccountList(); } catch (error) { notify(error.message); }
   }
   if (['orders','order'].includes(route().path)) {
