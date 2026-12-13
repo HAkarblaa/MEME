@@ -12,19 +12,20 @@
 
     installPanel = document.createElement('aside');
     installPanel.className = 'adam-install';
-    installPanel.dir = 'rtl';
+    installPanel.dir = document.documentElement.dir;
+    const localized = value => window.siteTranslation?.(value, document.documentElement.lang) || value;
     const install = document.createElement('button');
     install.type = 'button';
-    install.textContent = 'ثبّت MEME';
+    install.textContent = localized('ثبّت MEME');
     const instructions = document.createElement('p');
     instructions.hidden = true;
     instructions.setAttribute('role', 'status');
 
     install.addEventListener('click', async () => {
       if (!installPrompt) {
-        instructions.textContent = appleMobile
+        instructions.textContent = localized(appleMobile
           ? 'افتح الموقع في Safari، واضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.'
-          : 'افتح قائمة Chrome (⋮)، ثم اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.';
+          : 'من قائمة المتصفح اختَر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.');
         instructions.hidden = false;
         return;
       }
@@ -34,7 +35,7 @@
       try {
         await prompt.prompt();
       } catch {
-        instructions.textContent = 'يمكنك محاولة التثبيت من قائمة المتصفح.';
+        instructions.textContent = localized('من قائمة المتصفح اختَر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.');
         instructions.hidden = false;
         return;
       } finally {

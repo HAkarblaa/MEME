@@ -39,6 +39,8 @@ try { state = {...initial, ...JSON.parse(localStorage.getItem(key) || localStora
 catch { state = {...initial}; }
 state.settings = storeSettings(state.settings);
 let checkoutDraft = null;
+let guestOrderId = "";
+try { guestOrderId = sessionStorage.getItem("meme-guest-order") || ""; } catch {}
 state.coupon = false;
 let slide = 0;
 let timer;
@@ -273,10 +275,10 @@ function cart() {
 const provinces = ['بغداد','البصرة','نينوى','أربيل','السليمانية','دهوك','كركوك','الأنبار','صلاح الدين','ديالى','واسط','بابل','كربلاء','النجف','القادسية','المثنى','ذي قار','ميسان','حلبجة'];
 function checkout() {
   if (!state.cart.length) return cart();
-  if (!state.profile) return '<section class="panel narrow"><p>سجّلي الدخول لإتمام الطلب.</p><a class="button" href="#login">تسجيل الدخول</a></section>';
-  if (accountReviewMessage()) return accountReviewMessage() + '<a href="#account">حسابي</a>';
+  if (state.profile && accountReviewMessage()) return accountReviewMessage() + '<a href="#account">حسابي</a>';
   const draft = checkoutDraft || state.profile || {};
-  return '<section class="narrow"><a class="button secondary" href="#cart">رجوع</a><h1>إتمام الطلب</h1><form id="checkout"><div class="panel"><h2>بيانات الاستلام</h2>' +
+  return '<section class="narrow"><a class="button secondary" href="#cart">رجوع</a><h1>إتمام الطلب</h1>' +
+    (state.profile ? '' : '<p>شراء بدون حساب</p>') + '<form id="checkout"><div class="panel"><h2>بيانات الاستلام</h2>' +
     '<label>الاسم الكامل<input name="name" required maxlength="80" value="' + escape(draft.name || '') + '"></label>' +
     '<label>رقم الهاتف<input name="phone" type="tel" inputmode="tel" pattern="[+0-9٠-٩ ]{8,16}" value="' + escape(draft.phone || '') + '" required></label>' +
     '<label>المحافظة<select name="province" required><option value="">اختاري المحافظة</option>' +
@@ -286,6 +288,11 @@ function checkout() {
     '<div class="panel"><h2>طريقة الدفع</h2>الدفع عند الاستلام</div>' +
     (state.settings.contact ? '<p><span>تواصل المتجر:</span> ' + escape(state.settings.contact) + '</p>' : '') + summary() +
     '<div class="chips"><button>مراجعة الطلب</button><button type="button" class="secondary" data-cancel-checkout>إلغاء</button></div></form></section>';
+}
+function guestOrder() {
+  if (!guestOrderId) return cart();
+  return '<section class="panel narrow"><h1>تم استلام طلبك</h1><p>احتفظ برقم الطلب للتواصل مع المتجر.</p>' +
+    '<p><bdi>' + escape(guestOrderId) + '</bdi></p><a class="button" href="#home">الرئيسية</a></section>';
 }
 function reviewOrder() {
   if (!checkoutDraft || !state.cart.length) return checkout();
@@ -370,7 +377,7 @@ function render(scroll = false) {
   state.favorites = state.favorites.filter(id => !deletedIds.has(id));
   clearInterval(timer);
   const pages = {home, categories:() => '<h1>الأقسام</h1>' + (categories.length ? categoryCards() : '<p class="panel">ماكو أقسام مضافة حالياً.</p>'),
-    shop:() => shop(param), product:() => detail(param), cart, checkout, review:reviewOrder, login:() => login(), signup:() => login(true),
+    shop:() => shop(param), product:() => detail(param), cart, checkout, review:reviewOrder, "guest-order":guestOrder, login:() => login(), signup:() => login(true),
     account, profile, settings, manage:() => managementPage(param), favorites:() => '<h1>المفضلة</h1>' + cards(products.filter(p => productVisible(p) && state.favorites.includes(p.id))),
     orders:() => orderContent(), order:() => orderContent(param)};
   pages['expiry-notifications'] = expiryNotifications;
@@ -512,7 +519,7 @@ view.addEventListener('click', async event => {
   if (data.expiryHide) { toggleExpiryProduct(data.expiryHide); return; }
   if (data.photoStep) {
     const gallery = document.querySelector('#product-photos');
-    gallery.scrollBy({left:Number(data.photoStep) * gallery.clientWidth * (language === 'ar' ? -1 : 1),behavior:'auto'});
+    gallery.scrollBy({left:Number(data.photoStep) * gallery.clientWidth * (language === 'en' ? 1 : -1),behavior:'auto'});
     return;
   }
   if (data.move) { moveCatalogItem(data.move); return; }
@@ -613,15 +620,22 @@ view.addEventListener('submit', async event => {
     button.disabled = true;
     try {
       const draft = checkoutDraft;
-      const id = cloudResult(await cloud.rpc('lamsa_checkout',{
+      const guest = !state.profile;
+      const id = cloudResult(await cloud.rpc(guest ? 'lamsa_guest_checkout' : 'lamsa_checkout',{
         token:draft.token,customer:draft.name,telephone:draft.phone,district:draft.province,
         address:draft.address,lines:state.cart
       }));
       checkoutDraft = null;
       state.cart = [];
       try { save(); } catch {}
-      location.hash = 'order/' + id;
-      await loadCloud();
+      if (guest) {
+        guestOrderId = id;
+        try { sessionStorage.setItem("meme-guest-order", id); } catch {}
+        location.hash = 'guest-order';
+      } else {
+        location.hash = 'order/' + id;
+        await loadCloud();
+      }
     } catch (error) { notify(error.message); }
     finally { button.disabled = false; }
   } else if (form.id === 'store-settings' && previewAsManager) {
@@ -744,8 +758,8 @@ document.querySelector('#expiry-bell').hidden = !previewAsManager;
 if (previewAsManager) setInterval(updateExpiryBell,60000);
 const languageSelect = document.querySelector('#store-language');
 languageSelect.value = language;
-document.documentElement.lang = language === 'ar' ? 'ar-IQ' : 'en';
-document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+document.documentElement.lang = language === 'ar' ? 'ar-IQ' : language;
+document.documentElement.dir = language === 'en' ? 'ltr' : 'rtl';
 localize(document.body);
 languageSelect.addEventListener('change', () => {
   try {

@@ -266,10 +266,11 @@ const english = Object.fromEntries(`
 `.trim().split('\n').map(row => [row.slice(0,row.lastIndexOf('|')),row.slice(row.lastIndexOf('|') + 1)]));
 
 let language = 'ar';
-try { if (localStorage.getItem('lamsa-language') === 'en') language = 'en'; }
+try { const stored = localStorage.getItem('lamsa-language'); if (['en','ckb'].includes(stored)) language = stored; }
 catch { /* The default language remains available. */ }
 
 function translate(value) {
+  if (language === 'ckb') return window.siteTranslation(value, 'ckb');
   if (language !== 'en') return value;
   if (Object.hasOwn(english,value)) return english[value];
   const patterns = [
@@ -282,7 +283,7 @@ function translate(value) {
   for (const [pattern,replacement] of patterns) {
     if (pattern.test(value)) return value.replace(pattern,replacement);
   }
-  return value;
+  return window.siteTranslation(value, 'en');
 }
 
 function localize(root) {
@@ -290,7 +291,11 @@ function localize(root) {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.nodeValue.trim();
     const localized = translate(text);
-    if (text && localized !== text) node.nodeValue = node.nodeValue.replace(text,localized);
+    if (text && localized !== text) {
+      const parent = node.parentElement;
+      if (parent?.matches('option') && !parent.hasAttribute('value')) parent.value = parent.text;
+      node.nodeValue = node.nodeValue.replace(text,localized);
+    }
   }
   for (const element of root.querySelectorAll('[aria-label],[placeholder],[alt]')) {
     for (const attribute of ['aria-label','placeholder','alt']) {
