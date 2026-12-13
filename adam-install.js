@@ -1,5 +1,6 @@
 (() => {
-  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
+  const androidAppWebView = /Android/i.test(navigator.userAgent) && /\bwv\b/i.test(navigator.userAgent);
+  if (androidAppWebView || matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
 
   let installPrompt;
   let installPanel;
@@ -14,7 +15,7 @@
     installPanel.dir = 'rtl';
     const install = document.createElement('button');
     install.type = 'button';
-    install.textContent = 'ثبّت آدم ستور';
+    install.textContent = 'ثبّت MEME';
     const instructions = document.createElement('p');
     instructions.hidden = true;
     instructions.setAttribute('role', 'status');

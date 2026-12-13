@@ -95,7 +95,7 @@ async function loadCloud() {
       cloudReservations = snapshot.reservations;
     }
     for (const [key,list] of Object.entries(catalogLists)) list.splice(0,list.length,...snapshot[key]);
-    state.settings = {...defaultSettings,...snapshot.settings};
+    state.settings = storeSettings(snapshot.settings);
     const activeIds = new Set(products.filter(product => !product.deleted).map(product => product.id));
     state.cart = state.cart.filter(line => activeIds.has(line.id));
     try { await loadSyncedLists(); } catch (error) { notify(error.message); }

@@ -289,7 +289,7 @@ function campaignDetails(id) {
   if (!product) throw new Error('اختار منتج ظاهر بالمتجر.');
   const url = customerStoreUrl();
   url.hash = 'product/' + id;
-  return {product,url:url.href,text:product.name + '\n' + format.format(product.price) + ' د.ع\nاطلبي من لمسة بيوتي\n' + url.href};
+  return {product,url:url.href,text:product.name + '\n' + format.format(product.price) + ' د.ع\nاطلبي من MEME\n' + url.href};
 }
 function marketingPage(productId) {
   return `<h1 class="operations-heading">من المنتج إلى المنشور</h1>

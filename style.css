@@ -181,7 +181,7 @@ nav a:active,
 
 .ui-icon{display:block;width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #store-brand{display:inline-flex;align-items:center;gap:8px}
-.brand-mark{display:block;width:36px;height:36px;flex:none}
+.brand-mark{display:block;width:44px;height:44px;flex:none;object-fit:contain}
 #menu-toggle{display:grid;place-items:center}
 #expiry-bell{color:var(--rose)}
 nav>a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:49px}

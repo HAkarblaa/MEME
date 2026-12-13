@@ -18,7 +18,14 @@ function customerStoreUrl() {
   return url;
 }
 const orderLabel = previewAsManager ? 'إدارة الطلبات' : 'طلباتي';
-const defaultSettings = {name:'لمسة بيوتي', contact:'', delivery:4000};
+const defaultSettings = {name:'MEME', contact:'', delivery:4000};
+function storeSettings(settings) {
+  const current = {...defaultSettings,...settings};
+  const name = String(current.name ?? '').trim();
+  const legacyNames = ['لمسة بيوتي','lamsa beauty','آدم ستور','ادم ستور','adam store','آدم ستور | adam store'];
+  current.name = name && !legacyNames.includes(name.toLowerCase()) ? name : defaultSettings.name;
+  return current;
+}
 const orderStatuses = {
   pending:'بانتظار التأكيد',
   confirmed:'تم تأكيد الطلب', preparing:'قيد التجهيز', shipped:'خرج للتوصيل',
@@ -30,6 +37,7 @@ const initial = {cart:[], favorites:[], orders:[], profile:null, coupon:false, s
 let state;
 try { state = {...initial, ...JSON.parse(localStorage.getItem(key) || localStorage.getItem(legacyStoreKey))}; }
 catch { state = {...initial}; }
+state.settings = storeSettings(state.settings);
 let checkoutDraft = null;
 state.coupon = false;
 let slide = 0;
@@ -619,7 +627,7 @@ view.addEventListener('submit', async event => {
   } else if (form.id === 'store-settings' && previewAsManager) {
     const name = data.get('name').trim();
     if (!name) { notify('اكتب اسم المتجر'); return; }
-    const nextSettings = {name, contact:data.get('contact').trim(), delivery:Number(data.get('delivery')),background:data.get('background'),hideExpired:data.has('hideExpired')};
+    const nextSettings = storeSettings({name, contact:data.get('contact').trim(), delivery:Number(data.get('delivery')),background:data.get('background'),hideExpired:data.has('hideExpired')});
     try { await saveWorkspace({settings:nextSettings}); }
     catch (error) { notify(error.message); return; }
     state.settings = nextSettings;

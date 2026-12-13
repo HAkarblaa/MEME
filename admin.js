@@ -413,7 +413,7 @@ function catalogBackupImage(value) {
 async function mergeCatalogBackup(backup) {
   if (backup?.format !== 'lamsa-beauty-catalog' || backup.version !== 1 ||
       !Array.isArray(backup.categories) || !Array.isArray(backup.products)) {
-    throw new Error('اختار ملف نسخة منتجات لمسة بيوتي.');
+    throw new Error('اختار ملف نسخة منتجات MEME.');
   }
   const validId = value => typeof value === 'string' && /^[a-z0-9_-]{1,100}$/i.test(value);
   const integer = value => Number.isSafeInteger(value) && value >= 0;

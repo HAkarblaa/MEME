@@ -1,7 +1,7 @@
 self.addEventListener('push',event => {
   let message = {};
   try { message = event.data?.json() || {}; } catch {}
-  event.waitUntil(self.registration.showNotification(String(message.title || 'لمسة بيوتي'),{
+  event.waitUntil(self.registration.showNotification(String(message.title || 'MEME'),{
     body:String(message.body || 'عندك إشعار جديد بالمتجر.')
   }));
 });

@@ -15,7 +15,7 @@ function passwordField(label, name, signup) {
 }
 
 function accountForm(signup, manager = false) {
-  const title = manager ? 'دخول إدارة لمسة بيوتي' : signup ? 'إنشاء حساب زبون' : 'تسجيل دخول الزبون';
+  const title = manager ? 'دخول إدارة MEME' : signup ? 'إنشاء حساب زبون' : 'تسجيل دخول الزبون';
   const fields = signup ? '<label>الاسم الكامل<input name="full_name" autocomplete="name" minlength="3" maxlength="100" required></label>' +
     '<label>المعرّف<input name="username" autocomplete="username" dir="ltr" pattern="[A-Za-z][A-Za-z0-9_]{2,29}" required><small>من 3 إلى 30 حرف أو رقم إنجليزي، ويبدأ بحرف.</small></label>' +
     '<label>رقم الهاتف<input name="phone" type="tel" autocomplete="tel" required></label>' +

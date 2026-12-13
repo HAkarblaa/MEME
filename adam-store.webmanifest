@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "آدم ستور | Adam Store",
-  "short_name": "آدم ستور",
+  "name": "MEME",
+  "short_name": "MEME",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
@@ -11,12 +11,12 @@
   "theme_color": "#98234b",
   "icons": [
     {
-      "src": "./adam-icon-192.png",
+      "src": "./meme-icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "./adam-icon-512.png",
+      "src": "./meme-icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }
