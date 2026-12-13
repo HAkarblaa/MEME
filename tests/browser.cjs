@@ -22,7 +22,7 @@ function finish(failed){
  clearTimeout(timeout);process.exitCode=Number(failed);server.close();server.closeAllConnections();chrome.stderr.destroy();chrome.stdout.destroy();chrome.stdin.destroy();chrome.kill();
 }
 server.listen(0,'127.0.0.1',()=>{
- chrome=cp.spawn(process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--autoplay-policy=no-user-gesture-required','--disable-gpu','--disable-gpu-compositing','--disable-background-networking','--no-first-run','--disable-sync','--disable-extensions','--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port+'/admin.html'],{windowsHide:true});
+ chrome=cp.spawn(process.env.CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--window-size=390,844','--autoplay-policy=no-user-gesture-required','--disable-gpu','--disable-gpu-compositing','--disable-background-networking','--no-first-run','--disable-sync','--disable-extensions','--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port+'/admin.html'],{windowsHide:true});
  chrome.stderr.on('data',c=>{if(/Access is denied|FATAL|CONSOLE/.test(String(c)))console.error(String(c).slice(0,400))});
  chrome.on('exit',()=>{if(server.listening)finish(true);fs.rm(profile,{recursive:true,force:true,maxRetries:5},()=>{})});
  timeout=setTimeout(()=>{console.error('Browser timeout');finish(true)},30000);

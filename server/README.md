@@ -33,3 +33,11 @@ POST /api/meme/assistant uses an HTTPS OpenAI-compatible base URL in HA_AI_BASE_
 Run `node tests/features.cjs`, `node tests/server.cjs` and `node tests/browser.cjs` from the repository root. The browser test uses Chrome on Windows, or the CHROME environment variable, with a temporary profile. It simulates the camera picker and bypasses autoplay restrictions for synthetic click events. No real notifications are sent.
 
 Before releasing, use a separate test data directory and a single subscribed test device. Verify a closed Chrome window and the Play-signed app, inspect the correct account and order destinations, test seeking in uploaded videos, and verify the expected inbox and device count. Do not use a customer broadcast for device testing.
+
+## Notification onboarding
+
+The storefront and admin page use the same production `/api/meme/push` operations. Guests and customers share a device preference. Admins have a separate preference. “لاحقاً” postpones the prompt for 72 hours. Disabling notifications in the inbox suppresses it until the user enables them there again. Local preferences are not used for authorization. Guest sign-in updates the existing endpoint through the authenticated `add` operation.
+
+The Android Studio ZIP is kept outside Git. Version 1.0.5 (code 7) uses the PWA launch URL `https://hakrb.cc/lamsa-beauty/?launch=1`. The app manifest keeps `POST_NOTIFICATIONS` and the exported Android Browser Helper `DelegationService`, and adds the non-exported activity `com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity` inside `application`.
+
+For a Play release, check the signing fingerprint for `iq.lamsabeauty.store` in the site's Digital Asset Links file. On Android 13 or later, test a fresh Play-signed installation with Chrome. Confirm that tapping the Arabic activation button opens the system prompt, that the notification switch for MEME changes, and that a test notification opens the correct role's page. Repeat with site notifications blocked and check the settings instructions.

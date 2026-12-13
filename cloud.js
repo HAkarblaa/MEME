@@ -186,6 +186,7 @@ async function loadCloud() {
     if (route().path === 'audit' && previewAsManager) await refreshAudit();
     if (route().path === 'notifications') await loadInbox();
     render();
+    void checkNotificationOnboarding();
   } catch (error) {
     console.error(error);
     if(previewAsManager)showCloudGate(error.message||'تعذّر تحميل الإدارة.');

@@ -1,3 +1,97 @@
+async function testPushWelcome({q,check,wait,report,user,page}){
+  const welcome=()=>q('#push-welcome[open]');
+  const activate=()=>welcome().querySelector('[data-push=add]');
+  async function settle(){
+    for(let i=0;i<200&&pushBusy;i++)await wait(20);
+    check(!pushBusy,'push timeout');
+  }
+  for(let i=0;i<100&&!welcome();i++)await wait(20);
+  check(welcome()?.dir==='rtl'&&q('#push-heading').textContent==='فعّل الإشعارات','Arabic welcome');
+  check(q('#push-description').textContent===(previewAsManager?'حتى توصلك الطلبات الجديدة وطلبات إنشاء الحساب وتنبيهات الإدارة.':'حتى توصلك تحديثات طلباتك وأحدث العروض والمنتجات.'),'audience copy');
+  check(welcome().scrollWidth===welcome().clientWidth && activate().offsetHeight>=44,'mobile dialog width and tap target');
+  const oldNow=Date.now;
+  const start=oldNow();
+  Date.now=()=>start;
+  welcome().querySelector('.secondary').click();
+  Date.now=()=>start+72*3600000-1;
+  await checkNotificationOnboarding();
+  check(!welcome(),'reminded too soon');
+  Date.now=()=>start+72*3600000;
+  await checkNotificationOnboarding();
+  Date.now=oldNow;
+  check(welcome(),'no reminder at three days');
+  const requests=[];
+  let permission='denied',prompts=0,sub=null,created=0,fail=false;
+  Object.defineProperty(Notification,'permission',{configurable:true,get:()=>permission});
+  Notification.requestPermission=async()=>{prompts++;return permission='granted'};
+  PushManager.prototype.getSubscription=async()=>sub;
+  PushManager.prototype.subscribe=async options=>{
+    created++;
+    return sub={endpoint:'https://fcm.googleapis.com/fcm/send/mock',options,unsubscribe:async()=>{sub=null;return true}};
+  };
+  const key=btoa('a'.repeat(65)).replaceAll('=','');
+  cloud.push=async data=>{
+    if(data.op==='unread')return {data:{count:0}};
+    requests.push(data);
+    if(fail&&data.op==='add')return {error:{message:'offline'}};
+    return {data:data.op==='key'?{key}:{ok:true}};
+  };
+  activate().click();
+  check(!prompts && !requests.length && welcome().textContent.includes('إعدادات الجهاز')&&inboxPage().includes('Chrome'),'blocked permission guidance');
+  welcome().dispatchEvent(new Event('cancel',{cancelable:true}));
+  await checkNotificationOnboarding();
+  check(!welcome(),'blocked permission should not prompt repeatedly');
+  permission='default';
+  await checkNotificationOnboarding();
+  check(welcome(),'permission reset');
+  if(!previewAsManager){
+    welcome().close();
+    cloud.auth.getSession=async()=>({data:{session:null}});
+    await loadCloud();
+    await checkNotificationOnboarding();
+    check(welcome() && !verifiedUser && q('#push-description').textContent.includes('العروض'),'guest launch');
+  }
+  fail=true;
+  activate().click();
+  check(prompts===1&&!requests.length,'permission must be synchronous and before key request');
+  await settle();
+  check(!sub && welcome() && created===1,'failed registration cleanup');
+  fail=false;
+  requests.length=0;
+  activate().click();activate().click();
+  await settle();
+  check(!welcome() && sub && created===2 && prompts===1 && requests.map(r=>r.op).join()==='key,add' &&
+    requests.every(r=>r.admin===previewAsManager),'retry, deduplication and role');
+  await checkNotificationOnboarding();
+  check(!welcome() && requests.length===2,'existing subscription');
+  const previousOwner=localStorage.getItem(pushOwnerKey);
+  localStorage.removeItem(pushOwnerKey);
+  await checkNotificationOnboarding();
+  check(!welcome() && requests.length===2,'subscription predating onboarding');
+  localStorage.setItem(pushOwnerKey,previousOwner);
+  if(!previewAsManager){
+    cloud.auth.getSession=async()=>({data:{session:{user}}});
+    await loadCloud();
+    await checkNotificationOnboarding();
+    check(!welcome() && requests.length===3 && requests[2].subscription===sub && requests[2].admin===false,'guest sign-in reuses endpoint');
+  }
+  page('notifications');
+  q('#view [data-push=remove]').click();await settle();
+  await checkNotificationOnboarding();
+  check(!sub && !welcome() && requests.at(-1).op==='remove','explicit opt-out');
+  q('#view [data-push=add]').click();await settle();
+  check(sub && !pushPostponed(),'explicit re-enable');
+  await detachDevice();
+  check(!sub,'logout detach');
+  localStorage.setItem(alternateKey,'other-session');
+  await checkNotificationOnboarding();
+  check(!welcome() && !inboxPage().includes('data-push='),'no device controls in preview');
+  localStorage.removeItem(alternateKey);
+  localStorage.setItem(pushChoiceKey,'off');
+  page(previewAsManager?'manage':'home');
+  await report('PASS '+user.id+' onboarding, 72h reminder, blocked settings, gesture, retry, existing subscription, opt-out and logout');
+}
+
 (async()=>{
  const report=msg=>fetch('/result',{method:'POST',body:msg});
  const check=(ok,message)=>{if(!ok)throw Error(message)};
@@ -25,6 +119,7 @@
      page('manage');check(!q('[data-catalog-delete]')&&!view.querySelector('[href="#manage/products"]'),'customer admin page denied');
    }
    await report('PASS '+user.id+' session bootstrap and unread badge');
+   await testPushWelcome({q,check,wait,report,user,page});
    cloud.auth.getSession=original.session;cloud.rpc=original.rpc;cloud.from=original.from;cloud.push=original.push;
    state.profile=null;verifiedUser=null;accountReview=null;
    cloudReady=true;cloudRevision=1;
@@ -249,16 +344,6 @@ async function more({page,q,check,report,wait,file,upload,editor,saveEditor,fail
  fallback.requestSubmit();await wait(25);fallback.requestSubmit();await wait(60);
  check(legacy===1&&q('[data-send-result]').textContent.includes('داخل التطبيق فقط'),'legacy in app');
  await report('PASS in-app fallback only when push endpoint is missing');
- const ops=[];
- const key=btoa('a'.repeat(65)).replaceAll('=','');
- const subscription={options:{applicationServerKey:new TextEncoder().encode('a'.repeat(65))},unsubscribe:async()=>ops.push('unsubscribe')};
- Object.defineProperty(navigator,'serviceWorker',{value:{register:async()=>{},ready:Promise.resolve({pushManager:{getSubscription:async()=>ops.length>1?subscription:null,subscribe:async()=>subscription}})}});
- Notification.requestPermission=async()=>'granted';
- cloud.push=async data=>{ops.push(data.op);return {data:{key}}};
- q('[data-push=add]').click();await wait(30);
- q('[data-push=remove]').click();await wait(30);
- check(ops.join()==='key,add,key,remove,unsubscribe','mock push controls '+ops);
- await report('PASS mocked browser subscription and removal');
  page('manage/categories:b');
  editor().elements.namedItem('name').value='Renamed';
  await saveEditor();await wait(70);
@@ -270,5 +355,5 @@ async function more({page,q,check,report,wait,file,upload,editor,saveEditor,fail
  await deleteCatalogItem('products','p');
  check(products[0].deleted&&orderContent('77').includes('Old name')&&state.orders[0].items[0].price===7,'history');
  await report('PASS transfer, soft delete and historical order snapshot');
- location.href='/index.html#home';
+ location.href='/index.html?launch=1#home';
 }

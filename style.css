@@ -246,3 +246,18 @@ fieldset label{padding:6px 0}
 }
 
 #meme-unread[hidden], .hero[hidden], nav[hidden], .header-actions[hidden] { display: none; }
+
+#push-welcome{
+  width:min(380px,calc(100% - 32px));max-height:90dvh;overflow:auto;
+  padding:24px 20px 18px;border:1px solid var(--line);border-radius:22px;
+  background:var(--bg);color:var(--ink);text-align:center;box-shadow:0 16px 56px #361c2c33
+}
+#push-welcome::backdrop{background:#361c2c80}
+#push-welcome .ui-icon{width:56px;height:56px;padding:13px;border-radius:50%;margin:auto;color:var(--rose);background:var(--pink)}
+#push-welcome h2{margin:12px 0 6px;font-size:22px}
+#push-welcome p{margin:6px 0 16px;text-wrap:pretty}
+#push-welcome [role=status]{font-size:14px;color:var(--rose)}
+#push-welcome [role=status]:empty{display:none}
+#push-welcome button{width:100%;min-height:48px;font-weight:700}
+#push-welcome button+button{margin-top:8px}
+#push-welcome button:disabled{opacity:.65;cursor:wait}
