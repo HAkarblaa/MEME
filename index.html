@@ -6,6 +6,28 @@
 <meta name="theme-color" content="#a92f5c">
 <title>MEME</title>
 <link rel="preconnect" href="https://adam.hakrb.cc" crossorigin>
+<script>
+// Start only the anonymous catalog while the browser downloads styles and scripts.
+(() => {
+  try {
+    if (localStorage.getItem('adam-independent-auth-manager') || !AbortSignal.timeout) return;
+    const origin = ['hakrb.cc','www.hakrb.cc','hakarblaa.github.io'].includes(location.hostname)
+      ? 'https://adam.hakrb.cc' : location.origin;
+    const started = performance.now();
+    const pending = fetch(origin + '/api/rpc/lamsa_storefront', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:'{}',
+      credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(60000)
+    }).then(r=>r.ok ? r.json() : null).catch(()=>null);
+    window.takeInitialCatalog = async () => {
+      delete window.takeInitialCatalog;
+      const data = await pending;
+      if (performance.now()-started > 60000 || !data ||
+          !['products','categories','banners','reservations'].every(k=>Array.isArray(data[k]))) return null;
+      return {data,error:null};
+    };
+  } catch { /* Use the normal storefront request if early loading is unavailable. */ }
+})();
+</script>
 <link rel="icon" type="image/png" href="./meme-icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -17,8 +39,8 @@
 <script src="admin.js?v=fast-1" defer></script>
 <script src="operations.js?v=meme-2" defer></script>
 <script src="adam-api.js?v=fast-1" defer></script>
-<script src="store-preview.js?v=1" defer></script>
-<script src="cloud.js?v=fast-1" defer></script>
+<script src="store-preview.js?v=recent-2" defer></script>
+<script src="cloud.js?v=recent-2" defer></script>
 <script src="accounts.js?v=fast-1" defer></script>
 <script src="account-sync.js?v=fast-1" defer></script>
 <script src="notifications.js?v=fast-1" defer></script>
@@ -32,7 +54,7 @@
 <link rel="manifest" href="./adam-store.webmanifest?v=meme-2">
 <link rel="apple-touch-icon" href="./meme-icon-192.png">
 <link rel="stylesheet" href="./adam-install.css">
-<script src="./adam-install.js?v=guest-1"></script>
+<script src="./adam-install.js?v=guest-1" defer></script>
 </head>
 <body>
 <header><a class="brand" id="store-brand" href="#home"><img class="brand-mark" src="./meme-icon-192.png" width="44" height="44" alt=""> MEME</a><div class="header-actions"><a id="expiry-bell" class="button secondary" href="#expiry-notifications" aria-label="إشعارات الصلاحية" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><b id="expiry-notice-count"></b></a><button id="menu-toggle" type="button" aria-label="فتح القائمة المختصرة" aria-controls="quick-menu" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button></div></header>

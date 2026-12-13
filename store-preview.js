@@ -14,9 +14,10 @@ function previewProducts(items){
 async function cachePublicStore(items){
   if(managerPage || roleBlocked() || !window.caches)return;
   try{
-    const cards=previewProducts(items);
+    const visible=previewProducts(items);
+    const cards=visible.slice(-6);
     const cache=await caches.open(previewCache);
-    const images=[...new Set(cards.map(p=>p.image).filter(isStoreMedia))];
+    const images=[...new Set(visible.map(p=>p.image).filter(isStoreMedia))];
     await cache.put(new URL('./public-images.json',location.href),Response.json(images));
     await cache.put(previewUrl,Response.json({saved:Date.now(),cards}));
   }catch{ /* Quota limits and unavailable storage must not block shopping. */ }

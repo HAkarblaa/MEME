@@ -228,7 +228,9 @@ async function loadCloud() {
     }
     // The anonymous catalog can start immediately. Private queries still require a verified role.
     if(!previewAsManager)void showStorePreview(generation);
-    const storefront=previewAsManager?null:cloud.storefront();
+    const storefront=previewAsManager ? null : (window.takeInitialCatalog
+      ? window.takeInitialCatalog().then(first=>first || cloud.storefront())
+      : cloud.storefront());
     const user=await verifyRole();
     if(generation!==cloudGeneration)return;
     verifiedUser=user;
