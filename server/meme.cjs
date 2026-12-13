@@ -69,7 +69,7 @@ function createMeme({directory,isAdmin,orderOwner=async()=>null,origin='https://
     const {op,subscription}=data;
     const admin=data.admin===true?1:0;
     if(admin||op==='send')check(await authorized(user),403);
-    if(op==='key')return {key:keys.publicKey};
+    if(op==='key')return data.includeRelease===true ? {key:keys.publicKey,release:'meme-sync-20261213-01'} : {key:keys.publicKey};
     if(op==='requestCancellation'){
       check(user && !admin && !await authorized(user),403);
       check(typeof data.order==='string' && idPattern.test(data.order));
