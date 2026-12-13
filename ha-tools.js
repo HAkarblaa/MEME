@@ -67,16 +67,18 @@ function haReport(query,entries,catalog,stock,today=localDay()){
   if(t.expense>t.revenue-t.cost&&t.expense>0)lines.push(en?'Expenses exceed gross profit. Review the cash ledger.':'المصاريف أعلى من الربح الإجمالي. راجع الصندوق.');
   return lines;
 }
+const haReportQuery=/تقرير|تقارير|ربح|ارباح|مصاري|مبيعات|مبيعا|بطي|راكد|مخزون|صلاحية|نصيحة|نصيحه|report|profit|expense|sales|best.sell|slow|low stock|expir|advice|inventory/;
+const haOrderQuery=/\borders?\b|track|طلباتي|طلبي|الطلبات|طلبات|طلب رقم/;
 function haAnswer(raw,admin){
   admin=Boolean(admin&&previewAsManager&&verifiedUser&&cloudReady);
   const query=haText(raw),en=/[a-z]/.test(query)&&!/[ء-ي]/.test(query);
   const lines=[],links=[];
   const add=(text,path)=>links.push({text,path});
-  if(admin&&/تقرير|تقارير|ربح|ارباح|مصاري|مبيعات|مبيعا|بطي|راكد|مخزون|صلاحية|نصيحة|نصيحه|report|profit|expense|sales|best.sell|slow|low stock|expir|advice|inventory/.test(query)){
+  if(admin&&haReportQuery.test(query)){
     lines.push(...haReport(query,operations.entries,products,availableStock));
     add(en?'Reports':'التقارير','operations/reports');
     add(en?'Stock':'المخازن','operations/stock');
-  }else if(/\borders?\b|track|طلباتي|طلبي|الطلبات|طلبات|طلب رقم/.test(query)){
+  }else if(haOrderQuery.test(query)){
     if(!admin&&(!state.profile||!verifiedUser||previewAsManager))add(en?'Sign in to track orders':'سجّل الدخول لمتابعة طلباتك','login');
     else{
       const rows=haOrders(query,state.orders,admin);

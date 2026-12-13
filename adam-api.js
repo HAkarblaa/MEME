@@ -1,14 +1,15 @@
 function createAdamClient(origin, options) {
   const key=options.auth.storageKey;
   let token=localStorage.getItem(key);
-  async function request(path, data, contentType='application/json') {
+  async function request(path, data, contentType='application/json', anonymous=false) {
+    const sessionToken=anonymous?null:token;
     try {
       const response=await options.global.fetch(new URL(path,origin),{
-        method:'POST',
-        headers:{'Content-Type':contentType,...(token?{Authorization:'Bearer '+token}:{})},
+        method:'POST',cache:'no-store',credentials:'omit',
+        headers:{'Content-Type':contentType,...(sessionToken?{Authorization:'Bearer '+sessionToken}:{})},
         body:contentType==='application/json'?JSON.stringify(data??{}):data,
       });
-      if(response.status===401 && token && !path.endsWith('/login')){
+      if(response.status===401 && sessionToken && token===sessionToken && !path.endsWith('/login')){
         updateToken(null);
         options.auth.onExpired?.();
       }
@@ -47,6 +48,7 @@ function createAdamClient(origin, options) {
   }
   return {
     apiOrigin:origin,
+    storefront:()=>request('/api/rpc/lamsa_storefront',{},'application/json',true),
     from:table=>new Query(table),
     rpc:(name,data)=>request('/api/rpc/'+name,data),
     auth:{

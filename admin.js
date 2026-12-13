@@ -48,11 +48,17 @@ if(document.body.dataset.siteRole==='manager')try {
 const managementLabels = {categories:'الأقسام', products:'المنتجات', banners:'أشرطة الإعلانات'};
 const imageTypes = 'image/jpeg,image/png,image/webp,image/avif';
 
+function orderSummary(){
+  const pending=state.orders.filter(order=>!['delivered','cancelled'].includes(order.status)).length;
+  return state.orders.filter(o=>o.status==='pending').length+' طلب جديد · '+pending+' قيد المتابعة';
+}
+function accountSummary(){
+  return reviewAccounts.filter(r=>r.account.status==='pending').length+' حساب معلّق';
+}
 function managementPage(param = '') {
   if (!previewAsManager) return '<h1>لوحة الإدارة</h1><a href="#home">الرئيسية</a>';
   const [kind, edit] = param.split(':');
   if (Object.hasOwn(managementLabels,kind)) return catalogManagement(kind,edit);
-  const pending = state.orders.filter(order => !['delivered','cancelled'].includes(order.status)).length;
   const low = products.filter(p => !p.deleted && productAlerts(p).includes('low')).length;
   const expiry = products.filter(p => !p.deleted && productAlerts(p).includes('expiry')).length;
   const tiles = [
@@ -61,8 +67,8 @@ function managementPage(param = '') {
     ['manage/banners','أشرطة الإعلانات',banners.length + ' إعلان'],
     ['audit','سجل الإدارة والبلاغات','مراجعة القرارات والتعديلات'],
     ['notifications','الإشعارات','متابعة الطلبات وإرسال إشعار للمستخدمين'],
-    ['manage-accounts','إدارة الحسابات',reviewAccounts.filter(r=>r.account.status==='pending').length+' حساب معلّق'],
-    ['orders','الطلبات',state.orders.filter(o=>o.status==='pending').length+' طلب جديد · '+pending+' قيد المتابعة'],
+    ['manage-accounts','إدارة الحسابات',accountsLoaded?accountSummary():'…'],
+    ['orders','الطلبات',ordersLoaded?orderSummary():'…'],
     ['operations','المحاسبة وإدارة المخازن','فواتير ومخزون وصندوق وأرباح'],
     ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],
     ['settings','إعدادات المتجر','الاسم والتواصل والتوصيل']
@@ -331,7 +337,7 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
     const moves = kind === 'products' ? '' : `
       <button class="secondary" type="button" data-move="${kind}/${index}/-1" aria-label="تحريك للأعلى" ${index === 0 ? 'disabled' : ''}>↑</button>
       <button class="secondary" type="button" data-move="${kind}/${index}/1" aria-label="تحريك للأسفل" ${index === list.length - 1 ? 'disabled' : ''}>↓</button>`;
-    return `<article class="panel row admin-row">${photo(image,'','thumb')}<div class="grow"><strong>${escape(name)}</strong>
+    return `<article class="panel row admin-row">${kind==='products'?productThumbnail(item,'','thumb'):photo(image,'','thumb')}<div class="grow"><strong>${escape(name)}</strong>
       <div class="muted">${summary}</div>
       ${kind === 'products' ? `<small>${item.hidden ? 'مخفي' : 'ظاهر'}${item.barcode ? ' · ' + escape(item.barcode) : ''}</small>
         ${item.serialNumber ? `<div>الرقم التسلسلي <bdi>${escape(item.serialNumber)}</bdi></div>` : ''}
@@ -756,6 +762,7 @@ async function saveCatalogItem(form, data) {
       item = {...source,id:previous?.id || id,name,category,image,gallery,price,old:oldPrice || null,purchaseCost:cost,
         stock:stock + soldQuantity(previous?.id),description:data.get('description').trim(),
         type:data.get('type')?.trim() || '',barcode:data.get('barcode')?.trim() || '',expiry:parseExpiry(data.get('expiry'))};
+      if(image!==source?.image)delete item.thumbnail;
       for (const field of ['nameEn','descriptionEn','brand','size','skin','coverage','usage']) item[field] = data.get(field)?.trim() || '';
       item.serialNumber = (data.get('serialNumber') || '').trim();
       item.shadeName = data.get('shadeName')?.trim() || '';
@@ -763,6 +770,7 @@ async function saveCatalogItem(form, data) {
       item.hidden = data.has('hidden');
       item.variants = parseVariants(data.get('variants'),previous?.id);
       if (previous?.variants?.length) {
+        if(!ordersLoaded)await refreshCloudOrders();
         const reserved = new Set([
           ...state.cart.filter(line => line.id === previous.id).map(line => line.shade),
           ...state.orders.filter(order => order.status !== 'cancelled').flatMap(order =>

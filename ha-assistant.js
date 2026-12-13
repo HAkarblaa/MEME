@@ -286,6 +286,8 @@ const haApprovedPhoto = new WeakMap();
           intent=[intent,match.transcript,match.searchTerms].filter(Boolean).join(' ');
         }
         if(!intent)throw Error('لم أتعرف على المنتج.');
+        if(manager && haReportQuery.test(haText(intent)))await ensureAccounting();
+        if(verifiedUser && haOrderQuery.test(haText(intent)))await refreshCloudOrders();
         showAnswer(intent);
         status.textContent=transcript;
       }

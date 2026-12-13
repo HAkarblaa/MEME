@@ -96,7 +96,7 @@ function cards(items) {
   items = items.filter(product => productVisible(product));
   return items.length ? '<div class="grid product-grid">' + items.map(p =>
     '<article class="card product-card"><a href="#product/' + p.id + '">' +
-    '<span class="depth-photo">' + photo(p.image,productName(p)) + '</span>' +
+    '<span class="depth-photo">' + productThumbnail(p,productName(p)) + '</span>' +
     '<strong>' + escape(productName(p)) + '</strong></a>' +
     (p.quickAdded ? '<small class="status">إضافة سريعة</small>' : '') + '<span class="price">' + money(p.price) +
     (p.old > p.price ? '<del>' + money(p.old) + '</del><small class="product-discount">−' + Math.round((1-p.price/p.old)*100) + '%</small>' : '') +
@@ -250,7 +250,7 @@ function cart() {
   if (!state.cart.length) return '<h1>السلة</h1><p class="panel">سلتك فارغة.</p><a class="button" href="#categories">تسوّقي الآن</a>';
   const lines = state.cart.map((line,i) => {
     const p = products.find(item => item.id === line.id);
-    return '<div class="panel row cart-product">' + photo(p.image,p.name,'thumb') + '<div class="grow"><strong>' + escape(productName(p)) +
+    return '<div class="panel row cart-product">' + productThumbnail(p,p.name,'thumb') + '<div class="grow"><strong>' + escape(productName(p)) +
       '</strong><br>' + escape(line.shade) + '<br>' + money(p.price*line.qty) + '</div><div>' +
       '<button class="secondary" data-quantity="' + i + '/1" aria-label="زيادة الكمية">+</button> ' + format.format(line.qty) +
       ' <button class="secondary" data-quantity="' + i + '/-1" aria-label="تقليل الكمية">−</button><br>' +
@@ -747,19 +747,7 @@ window.addEventListener('hashchange', async () => {
   stopProductBarcodeScan?.();
   if (quickAddDialog.open) quickAddDialog.close();
   if (quickMenu.open) quickMenu.close();
-  if (route().path === 'audit' && previewAsManager) {
-    try { await refreshAudit(); } catch (error) { notify(error.message); }
-  }
-  if (route().path === 'notifications') {
-    try { await loadInbox(); } catch (error) { notify(error.message); }
-  }
-  if (['manage-accounts','manage'].includes(route().path) && previewAsManager) {
-    try { await refreshAccountList(); } catch (error) { notify(error.message); }
-  }
-  if (['orders','order'].includes(route().path)) {
-    try { await refreshCloudOrders(); } catch (error) { notify(error.message); }
-  }
-  render(true);
+  await renderCloudRoute(true);
 });
 document.querySelector('#expiry-bell').hidden = !previewAsManager;
 if (previewAsManager) setInterval(updateExpiryBell,60000);

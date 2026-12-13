@@ -108,6 +108,7 @@ async function testPushWelcome({q,check,wait,report,user,page}){
    const sample={products:[],categories:[],banners:[],settings:{name:'MEME'},reservations:[]};
    const user={id:previewAsManager?'admin':'customer',email:'sample@example.invalid'};
    cloud.auth.getSession=async()=>({data:{session:{user,access_token:'fixture'}}});
+   cloud.storefront=async()=>({data:sample});
    cloud.rpc=async name=>({data:name==='is_store_admin'?previewAsManager:name==='lamsa_storefront'?sample:[]});
    cloud.from=table=>({select(){return this},eq(){return this},order(){return this},limit(){return {data:[]}},
      maybeSingle(){return {data:null}},single(){return {data:{revision:1,accounting:{entries:[],batches:[],campaigns:[]},catalog:sample,settings:sample.settings}}}});
@@ -115,6 +116,32 @@ async function testPushWelcome({q,check,wait,report,user,page}){
    await loadCloud();
    check(cloudReady&&verifiedUser.id===user.id&&state.profile.name===user.email,'role load '+view.textContent);
    check(q('#meme-unread')?.textContent.includes('2'),'unread count');
+   if(previewAsManager){
+     const originalFrom=cloud.from;
+     let reads=0;
+     accountingLoaded=false;
+     cloud.from=table=>({select(fields){
+       check(table==='lamsa_workspace' && fields==='revision,accounting','lazy ledger projection');
+       return this;
+     },eq(){return this},single(){reads++;return {data:{revision:1,accounting:{entries:[],batches:[],campaigns:[]}}}}});
+     await ensureAccounting();await ensureAccounting();
+     check(reads===1 && accountingLoaded,'accounting once on demand');
+     cloud.from=originalFrom;
+     await cachePublicStore([{id:'admin',name:'Private',price:1}]);
+     check(!(await caches.has(previewCache)),'admin cannot populate storefront cache');
+   }else{
+     const card={id:'safe',name:'Public',image:'skin',stock:10,price:1,purchaseCost:999,customer:'secret',accountingOpening:{qty:5}};
+     await cachePublicStore([card,{...card,id:'hidden',hidden:true},{...card,id:'deleted',deleted:true}]);
+     const cache=await caches.open(previewCache);
+     const stored=await (await cache.match(previewUrl)).json();
+     check(stored.cards.length===1 && Object.keys(stored.cards[0]).sort().join()==='id,image,name,nameEn,price','strict public cache projection');
+     cloudReady=false;
+     history.replaceState({},'','#home');
+     await showStorePreview(cloudGeneration);
+     check(q('.catalog-preview .product-card') && !q('[data-add],[data-quick-add],#checkout'),'cached prices never permit checkout');
+     cloudReady=true;render();
+   }
+   await report('PASS '+user.id+' private data isolation and startup gates');
    if(!previewAsManager){
      page('manage');check(!q('[data-catalog-delete]')&&!view.querySelector('[href="#manage/products"]'),'customer admin page denied');
    }
@@ -257,12 +284,28 @@ async function testPushWelcome({q,check,wait,report,user,page}){
  }catch(err){await report('FAIL '+err.stack+' '+notice.textContent)}
 })();
 async function more({page,q,check,report,wait,file,upload,editor,saveEditor,failOnce}){
- const inline='data:image/png;base64,AA==';
- let imagesUploaded=0;
- cloud.uploadPhoto=async()=>({data:{url:location.origin+'/storage/v1/object/public/lamsa-catalog/'+(++imagesUploaded)+'.webp'}});
- const migrated=await uploadCatalogImages({categories:[],products:[{image:inline,gallery:['skin',inline]}],banners:[{image:'eyes',gallery:[inline]}]});
- check(imagesUploaded===1&&migrated.products[0].image===migrated.banners[0].gallery[0]&&migrated.products[0].gallery[0]==='skin','media migration');
- await report('PASS shared photo upload deduplication across banner and product galleries');
+ const inline=await new Promise(resolve=>{
+   const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file);
+ });
+ const uploads=new Map(),originalFetch=storeFetch;
+ cloud.uploadPhoto=async blob=>{
+   const url=location.origin+'/storage/v1/object/public/lamsa-catalog/'+crypto.randomUUID()+'.'+blob.type.split('/')[1];
+   uploads.set(url,blob);
+   return {data:{url}};
+ };
+ const source={categories:[],products:[{image:inline,gallery:['skin',inline]}],banners:[{image:'eyes',gallery:[inline]}]};
+ storeFetch=async url=>new Response(uploads.get(url));
+ const migrated=await uploadCatalogImages(source,{migrate:true});
+ const item=migrated.products[0];
+ check(uploads.size===2 && item.image===migrated.banners[0].gallery[0] && item.gallery[0]==='skin' &&
+   source.products[0].image===inline && uploads.get(item.thumbnail).type==='image/webp','verified thumbnail and deduplication');
+ check(productThumbnail(item,'').includes(item.thumbnail) && productThumbnail(item,'').includes('loading="lazy"'),'lazy thumbnail');
+ storeFetch=async()=>new Response('corrupt');
+ let rejected=false;
+ try{await uploadCatalogImages(source,{migrate:true})}catch{rejected=true}
+ storeFetch=originalFetch;
+ check(rejected && source.products[0].image===inline,'corruption aborts migration');
+ await report('PASS WebP thumbnail, lazy loading, upload deduplication, verified readback and corruption rejection');
  const order=orderContent('77');
  check(order.includes('tel:07701234567')&&decodeURIComponent(order).includes('Layla about order 77')&&order.includes('wa.me/9647701234567'),'order contacts');
  reviewAccounts=[{account:{user_id:'u',phone:'07701234567',full_name:'Layla',username:'<b>',status:'pending'}}];

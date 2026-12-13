@@ -2,17 +2,27 @@ let savedSearches = [];
 let guestFavorites = null;
 let searchToRestore = '';
 
-async function loadSyncedLists() {
-  if (previewAsManager) return;
+let favoritesLoaded=false,searchesLoaded=false;
+function resetSyncedLists() {
+  if(previewAsManager)return;
   guestFavorites ??= [...state.favorites];
-  savedSearches = [];
-  state.favorites = state.profile ? [] : [...guestFavorites];
-  if (accountReview?.status !== 'approved') return;
-  const [favorites,searches] = await Promise.all([
-    cloud.from('lamsa_favorites').select('product_id'),cloud.from('lamsa_saved_searches').select('term')
-  ]);
-  state.favorites = cloudResult(favorites).map(row => row.product_id);
-  savedSearches = cloudResult(searches).map(row => row.term);
+  savedSearches=[];
+  favoritesLoaded=searchesLoaded=false;
+  state.favorites=state.profile?[]:[...guestFavorites];
+}
+async function loadSyncedLists(searches=false) {
+  if(previewAsManager || accountReview?.status!=='approved' || (searches?searchesLoaded:favoritesLoaded))return;
+  const generation=cloudGeneration;
+  const rows=cloudResult(await (searches?cloud.from('lamsa_saved_searches').select('term'):
+    cloud.from('lamsa_favorites').select('product_id')));
+  if(generation!==cloudGeneration || !cloudReady)return;
+  if(searches){
+    savedSearches=rows.map(row=>row.term);
+    searchesLoaded=true;
+  }else{
+    state.favorites=rows.map(row=>row.product_id);
+    favoritesLoaded=true;
+  }
 }
 
 async function toggleSyncedFavorite(id) {

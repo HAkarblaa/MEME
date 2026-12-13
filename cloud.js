@@ -85,10 +85,13 @@ async function saveWorkspace(changes) {
 }
 
 async function refreshCloudOrders() {
+  const generation=cloudGeneration;
   if (!state.profile) return;
   const rows = cloudResult(await cloud.from('orders')
     .select('id,created_at,customer_name,phone,delivery_address,province,delivery_iqd,status,order_items(catalog_id,product_name,shade,quantity,unit_price_iqd)')
     .order('created_at',{ascending:false}).limit(previewAsManager ? 1000 : 100));
+  if(generation!==cloudGeneration || !cloudReady)return;
+  ordersLoaded=true;
   state.orders = rows.map(row => {
     const items = row.order_items.map(item => ({
       id:item.catalog_id,name:item.product_name,shade:item.shade,qty:item.quantity,price:item.unit_price_iqd
@@ -112,7 +115,83 @@ function showCloudGate(message = '') {
   view.querySelector('[data-auth-message]').textContent = message;
 }
 
+let cloudGeneration=0;
+let accountingLoaded=false;
+let routeGeneration=0;
+let ordersLoaded=false;
+let accountsLoaded=false;
+
+async function ensureAccounting(){
+  if(!previewAsManager || !verifiedUser || !cloudReady || accountingLoaded)return;
+  const generation=cloudGeneration;
+  const row=cloudResult(await cloud.from('lamsa_workspace').select('revision,accounting').eq('id',true).single());
+  if(generation!==cloudGeneration || !cloudReady || row.revision!==cloudRevision || !row.accounting)
+    throw Error('تغيّرت بيانات المتجر. حدّث الصفحة قبل المتابعة.');
+  operations=row.accounting;
+  accountingLoaded=true;
+}
+
+async function renderCloudRoute(scroll=false){
+  const generation=++routeGeneration;
+  const {path,param}=route();
+  const tasks=[];
+  if(previewAsManager){
+    if(path==='operations')tasks.push(ensureAccounting());
+    if(path==='manage-accounts')tasks.push(refreshAccountList());
+    if(path==='audit')tasks.push(refreshAudit());
+  }else if(path==='favorites'||path==='saved-searches'){
+    tasks.push(loadSyncedLists(path==='saved-searches'));
+  }
+  if(path==='notifications')tasks.push(loadInbox());
+  if(['orders','order'].includes(path))tasks.push(refreshCloudOrders());
+  if(tasks.length){
+    view.innerHTML='<section class="startup" role="status" aria-label="تحميل البيانات"><div></div><div></div></section>';
+    try{await Promise.all(tasks)}
+    catch(error){
+      if(generation!==routeGeneration || !cloudReady)return;
+      view.innerHTML='<section class="panel" role="alert">'+escape(error.message)+' <a class="button" href="">إعادة المحاولة</a></section>';
+      return;
+    }
+  }
+  if(generation!==routeGeneration || !cloudReady)return;
+  render(scroll);
+  if(!previewAsManager && path==='product' && accountReview?.status==='approved' && !favoritesLoaded){
+    const button=view.querySelector('[data-favorite]');
+    if(button){
+      button.disabled=true;
+      void loadSyncedLists().then(()=>{
+        if(generation!==routeGeneration || !button.isConnected)return;
+        button.textContent=translate(state.favorites.includes(param)?'♥ إزالة من المفضلة':'♡ إضافة للمفضلة');
+        button.disabled=false;
+      }).catch(error=>{if(button.isConnected)notify(error.message)});
+    }
+  }
+  if(previewAsManager && path==='manage' && !param){
+    // Dashboard counters must never delay navigation or replace a form being edited.
+    const tile=selector=>view.querySelector('.admin-dashboard [href="#'+selector+'"] span');
+    const update=(target,text)=>{
+      if(generation===routeGeneration && cloudReady && tile(target))tile(target).textContent=text;
+    };
+    void refreshCloudOrders().then(()=>update('orders',orderSummary()))
+      .catch(()=>update('orders','فتح الطلبات'));
+    void refreshAccountList().then(()=>update('manage-accounts',accountSummary()))
+      .catch(()=>update('manage-accounts','فتح الحسابات'));
+  }
+}
+
 async function loadCloud() {
+  const generation=++cloudGeneration;
+  ++routeGeneration;
+  cloudReady=false;
+  accountingLoaded=ordersLoaded=accountsLoaded=false;
+  state.orders=[];
+  state.profile=null;
+  reviewAccounts=[];
+  inbox=[];sendResult='';showUnread(0);
+  accountReview=null;
+  if(view.dataset.page){
+    view.innerHTML='<section class="startup" role="status" aria-label="تحميل المتجر"><div></div><div></div><i></i><i></i><i></i></section>';
+  }
   if (previewAsManager && !localStoreBackup) {
     let settings = state.settings;
     try { settings = JSON.parse(localStorage.getItem(legacyStoreKey))?.settings || settings; } catch {}
@@ -147,47 +226,58 @@ async function loadCloud() {
         return;
       }
     }
+    // The anonymous catalog can start immediately. Private queries still require a verified role.
+    if(!previewAsManager)void showStorePreview(generation);
+    const storefront=previewAsManager?null:cloud.storefront();
     const user=await verifyRole();
+    if(generation!==cloudGeneration)return;
     verifiedUser=user;
-    inbox=[];sendResult='';showUnread(0);
     state.profile = user ? {name:user.user_metadata?.name || user.email,identifier:user.email,address:user.user_metadata?.address || ''} : null;
-    state.orders = [];
-    await loadAccountReview(user);
-    if(accountReview?.status==='suspended'){
-      await cloud.auth.signOut();
-      cloud.auth.clear();
-      location.reload();
-      return;
-    }
     let snapshot;
     if (previewAsManager) {
       if (!user) { showCloudGate(); return; }
-      const row = cloudResult(await cloud.from('lamsa_workspace').select('*').eq('id',true).single());
-      cloudRevision = row.revision;
-      operations = row.accounting;
-      snapshot = {...row.catalog,settings:row.settings};
-      cloudReservations = (await cloudResult(await cloud.rpc('lamsa_storefront'))).reservations;
+      const [workspace,publicStore]=await Promise.all([
+        cloud.from('lamsa_workspace').select('revision,catalog,settings').eq('id',true).single(),
+        cloud.storefront()
+      ]);
+      if(generation!==cloudGeneration)return;
+      const row=cloudResult(workspace);
+      cloudRevision=row.revision;
+      // Older Adam adapters return the whole row even when a projection was requested.
+      if(row.accounting){operations=row.accounting;accountingLoaded=true}
+      snapshot={...row.catalog,settings:row.settings,reservations:cloudResult(publicStore).reservations};
     } else {
-      snapshot = cloudResult(await cloud.rpc('lamsa_storefront'));
-      cloudReservations = snapshot.reservations;
+      await loadAccountReview(user);
+      if(generation!==cloudGeneration)return;
+      if(accountReview?.status==='suspended'){
+        await cloud.auth.signOut();
+        cloud.auth.clear();
+        location.reload();
+        return;
+      }
+      snapshot=cloudResult(await storefront);
     }
+    if(generation!==cloudGeneration)return;
+    if(!Array.isArray(snapshot.reservations))throw Error('تعذّر تحديث المخزون.');
+    cloudReservations=snapshot.reservations;
     for (const [key,list] of Object.entries(catalogLists)) list.splice(0,list.length,...snapshot[key]);
     state.settings = storeSettings(snapshot.settings);
     const activeIds = new Set(products.filter(product => !product.deleted).map(product => product.id));
     state.cart = state.cart.filter(line => activeIds.has(line.id));
-    try { await loadSyncedLists(); } catch (error) { notify(error.message); }
+    resetSyncedLists();
     state.favorites = state.favorites.filter(id => activeIds.has(id));
-    try { await refreshCloudOrders(); } catch (error) { notify(error.message); }
     cloudReady = true;
-    void refreshUnread();
     document.querySelector('nav').hidden = false;
     document.querySelector('.header-actions').hidden = false;
-    if (previewAsManager && ['manage','manage-accounts'].includes(route().path)) await refreshAccountList().catch(error=>notify(error.message));
-    if (route().path === 'audit' && previewAsManager) await refreshAudit();
-    if (route().path === 'notifications') await loadInbox();
-    render();
+    if(!previewAsManager)void cachePublicStore(snapshot.products);
+    await renderCloudRoute();
+    if(generation!==cloudGeneration || !cloudReady)return;
     void checkNotificationOnboarding();
+    if(route().path!=='notifications')void refreshUnread();
   } catch (error) {
+    if(generation!==cloudGeneration)return;
+    cloudReady=false;
+    ++cloudGeneration;
     console.error(error);
     if(previewAsManager)showCloudGate(error.message||'تعذّر تحميل الإدارة.');
     else if(!localStorage.getItem(authKey)&&error.message.includes('نوع الحساب')){view.innerHTML=accountForm(false);view.querySelector('[data-auth-message]').textContent=error.message;}

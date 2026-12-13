@@ -1,5 +1,24 @@
 # MEME integration for the Adam API
 
+## Catalog images and startup
+
+The storefront calls the existing public `lamsa_storefront` RPC without credentials. The Adam adapter should preserve `products[].thumbnail` on workspace writes and public storefront reads. The value is an absolute public WebP URL using the same media path as `image`. Full images remain available for detail views. The workspace endpoint should honor the requested field list so the first admin request can omit accounting. Keep reservations fresh for every launch and enforce prices, quantities and account status on the checkout RPCs.
+
+### Migration on the adam-live host
+
+1. Confirm that the local listener on port 18002 belongs to adam-live. Check the service source and staging behavior for revision-conditional updates, thumbnail preservation, and persistent storage behind `/api/media`. Confirm CORS allows anonymous media reads from the storefront and that media URLs are immutable. Take and verify a database and media backup using the host's backup system.
+2. Keep the migration script and its sibling `../catalog-media.js` outside the public web root. Run on Node 24. For the command-line image codec, install `sharp` in a separate tools directory and expose that directory's `node_modules` via `NODE_PATH`. No changes to the running service's dependencies are needed. Supply a short-lived admin session via `ADAM_ADMIN_TOKEN` and set `MEME_BACKUP_DIR` to an absolute private directory outside the checkout and web root.
+3. Run `node server/migrate-media.cjs` to check the admin role and save a verified workspace snapshot only. Run `node server/migrate-media.cjs --apply` to create a new backup and migrate. The command uses the loopback API, verifies re-downloaded images by hash and decoding, and changes only catalog and revision in one conditional update. It leaves uploaded files intact on failure. It never writes customer or order records.
+4. Compare the workspace and public storefront product IDs, original image URLs, thumbnails, prices, stock and reservations. Confirm a second run makes no changes. If recovery is needed, inspect the current revision before restoring only the backed-up catalog. Reconcile any intervening edits first. Never blindly restore the whole database over newer orders.
+
+The admin dashboard can also migrate with the browser's WebP encoder. It saves and reads back an admin workspace backup before uploading. Keep this file private. Use one migration path at a time.
+
+### Local measurements
+
+Run `node tests/startup.cjs` from the repository root for inline photos, then `node tests/startup.cjs --urls` for the migrated fixture. The latter uses real browser canvas conversion, simulated media storage, and verified reads. Both runs use a temporary Chrome profile, a signed-in customer fixture, 100 ms API latency and 8 Mbit/s per simulated response. The benchmark records the first frame with product cards, the first enabled add button and the first loaded card image. It reports a first run and the median of five subsequent launches. The URL run prepares its fixture in the browser before navigating to the storefront. These are local timings. They exclude Play launcher overhead and production network conditions.
+
+Run `node tests/migration.cjs` for backup, access, corruption, revision conflict and idempotency checks with an injected codec. The Chrome fixture covers real WebP resize and verification.
+
 This module targets Node 24 and an Express-compatible Adam service. The production server source has not been inspected. Confirm the middleware, authentication, response shapes and catalog validation against that source before mounting. Install with `npm ci --ignore-scripts` inside server. Keep the private data directory outside the repository and web root, writable only by the API service.
 
 ```js

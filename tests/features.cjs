@@ -9,6 +9,12 @@ function browser(manager){
    localStorage:{getItem:k=>tokens.get(k),setItem:(k,v)=>tokens.set(k,v),removeItem:k=>tokens.delete(k)},
    fetch:async(url,options)=>{
      if(url.pathname.endsWith('/login'))return Response.json({session:{access_token:'sample'}});
+     if(url.pathname.endsWith('/lamsa_storefront')){
+       assert.equal(options.headers.Authorization,undefined);
+       assert.equal(options.credentials,'omit');
+       assert.equal(options.cache,'no-store');
+       return Response.json({products:[]});
+     }
      assert.equal(options.headers.Authorization,'Bearer sample');
      if(!active)return Response.json({error:'expired'},{status:401});
      if(url.pathname.endsWith('/session'))return Response.json({session:{user:{id:'test'}}});
@@ -26,6 +32,7 @@ function browser(manager){
  assert.equal(tokens.size,0);
  const shopper=browser(false);
  await shopper.cloud.auth.signInWithPassword({});
+ assert.deepEqual((await shopper.cloud.storefront()).data,{products:[]});
  assert.equal((await browser(false).verifyRole()).id,'test');
  assert.ok((await browser(true).cloud.auth.signInWithPassword({})).error);
  await shopper.cloud.auth.signOut();

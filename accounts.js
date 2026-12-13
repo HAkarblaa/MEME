@@ -55,8 +55,11 @@ async function authenticateStore(form, data) {
 async function loadAccountReview(user) {
   accountReview = null;
   if (!user || previewAsManager) return;
-  accountReview = cloudResult(await cloud.from('lamsa_accounts').select('full_name,username,phone,email,address,province,status,reason')
+  const generation=cloudGeneration;
+  const review = cloudResult(await cloud.from('lamsa_accounts').select('full_name,username,phone,email,address,province,status,reason')
     .eq('user_id',user.id).maybeSingle());
+  if(generation!==cloudGeneration)return;
+  accountReview=review;
   if (accountReview) state.profile = {...state.profile,name:accountReview.full_name,
     identifier:accountReview.username || accountReview.email,address:user.user_metadata?.address || accountReview.address,
     phone:accountReview.phone,province:accountReview.province};
@@ -70,7 +73,11 @@ function accountReviewMessage() {
 
 let reviewAccounts = [];
 async function refreshAccountList() {
-  reviewAccounts = cloudResult(await cloud.rpc('lamsa_list_accounts'));
+  const generation=cloudGeneration;
+  const rows=cloudResult(await cloud.rpc('lamsa_list_accounts'));
+  if(generation!==cloudGeneration || !cloudReady)return;
+  reviewAccounts=rows;
+  accountsLoaded=true;
 }
 
 function accountManagement() {

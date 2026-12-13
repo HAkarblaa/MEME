@@ -13,8 +13,9 @@ function showUnread(count){
 }
 async function refreshUnread(){
   if(!verifiedUser||!cloud.push)return showUnread(0);
+  const owner=verifiedUser;
   const result=await cloud.push({op:'unread',admin:previewAsManager});
-  if(route().path!=='notifications')showUnread(result.data?.count||0);
+  if(owner===verifiedUser && route().path!=='notifications')showUnread(result.data?.count||0);
 }
 async function detachDevice(){
   try{
@@ -30,11 +31,17 @@ async function detachDevice(){
   }catch{ /* Logout must still invalidate the server session. */ }
 }
 async function loadInbox() {
-  inbox = state.profile ? cloudResult(await cloud.from('lamsa_notifications').select('title,body,created_at')
-    .order('created_at',{ascending:false}).limit(50)) : [];
+  const owner=verifiedUser;
+  const [legacy,reply]=await Promise.all([
+    state.profile?cloud.from('lamsa_notifications').select('title,body,created_at')
+      .order('created_at',{ascending:false}).limit(50):{data:[]},
+    cloud.push({op:'inbox',admin:previewAsManager,markRead:route().path==='notifications'})
+  ]);
+  if(owner!==verifiedUser)return;
+  inbox=cloudResult(legacy);
   pushError='';
   try{
-    const notes=cloudResult(await cloud.push({op:'inbox',admin:previewAsManager,markRead:route().path==='notifications'}));
+    const notes=cloudResult(reply);
     if(route().path==='notifications')showUnread(0);
     inbox=[...notes,...inbox].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)).slice(0,100);
   }catch{pushError='تعذّر تحديث إشعارات الخلفية.'}

@@ -261,3 +261,14 @@ fieldset label{padding:6px 0}
 #push-welcome button{width:100%;min-height:48px;font-weight:700}
 #push-welcome button+button{margin-top:8px}
 #push-welcome button:disabled{opacity:.65;cursor:wait}
+
+.startup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0}
+.startup>*{background:var(--pink);border-radius:14px}
+.startup div{grid-column:1/-1;height:46px}
+.startup div+div{height:clamp(144px,36vw,240px)}
+.startup i{aspect-ratio:3/4}
+@media(prefers-reduced-motion:no-preference){
+  .startup{animation:store-pulse 1.2s ease-in-out infinite alternate}
+  @keyframes store-pulse{to{opacity:.48}}
+}
+.catalog-preview small{display:block;padding:10px;color:var(--rose)}
