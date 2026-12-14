@@ -123,7 +123,7 @@ async function previewProductPhoto(form) {
   originalButton.hidden=false;
   status.textContent = 'جاري ترتيب الصورة…';
   try {
-    const {src,backgroundRemoved} = await readCatalogImage(file,form.dataset.content!=='banners'&&!form.elements.keepOriginalPhoto?.checked,true);
+    const {src,backgroundRemoved} = await readCatalogImage(file,form.dataset.content!=='banners'&&!form.elements.keepOriginalPhoto?.checked,true,form.dataset.content!=='banners');
     if (!form.isConnected || productPhotoRequests.get(form) !== request) return;
     image.src = src;
     image.hidden = false;
@@ -161,7 +161,11 @@ document.addEventListener('click',event=>{
   const picker=event.target.closest('[data-image-picker]');
   if(picker){const input=picker.form?.elements.image;if(input)input.click();return}
   const capture=event.target.closest('[data-image-capture]');
-  if(capture){const input=capture.form?.querySelector('[data-camera-image]');if(input)input.click();return}
+  if(capture){
+    if(['products','quick-product'].includes(capture.form?.dataset.content) && typeof openProductCamera==='function')openProductCamera(capture.form);
+    else capture.form?.querySelector('[data-camera-image]')?.click();
+    return;
+  }
   const original=event.target.closest('[data-photo-original]');
   if(original)restoreProductPhoto(original.form,false);
   const retry=event.target.closest('[data-photo-retry]');
@@ -317,6 +321,7 @@ function catalogManagement(kind, edit) {
     <option value="expired"${alert === 'expired' ? ' selected' : ''}>منتهي الصلاحية</option></select></label></div>` : '';
   return heading + (kind === 'products' ? '<div class="chips ha-product-actions">' : '') + `<a class="button" href="${base}:new">إضافة ${{categories:'قسم',products:'منتج',banners:'إعلان'}[kind]}</a>` +
     (kind === 'products' ? ' <a class="button secondary" href="#manage/products:quick">إضافة منتج سريع</a> <button type="button" class="secondary" data-ha-add aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:middle"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg> مساعد HA</button> <a class="button secondary" href="#manage/products:backup">نسخة المنتجات</a></div>' : '') + filter +
+    (kind==='products' && typeof productBulkActions==='function' ? productBulkActions() : '') +
     '<div id="admin-list">' + catalogRows(kind,'','',alert) + '</div>';
 }
 
@@ -337,7 +342,7 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
     const moves = kind === 'products' ? '' : `
       <button class="secondary" type="button" data-move="${kind}/${index}/-1" aria-label="تحريك للأعلى" ${index === 0 ? 'disabled' : ''}>↑</button>
       <button class="secondary" type="button" data-move="${kind}/${index}/1" aria-label="تحريك للأسفل" ${index === list.length - 1 ? 'disabled' : ''}>↓</button>`;
-    return `<article class="panel row admin-row">${kind==='products'?productThumbnail(item,'','thumb'):photo(image,'','thumb')}<div class="grow"><strong>${escape(name)}</strong>
+    return `<article class="panel row admin-row">${kind==='products'?`<label class="pick-product"><input type="checkbox" data-pick-product="${escape(id)}" aria-label="تحديد ${escape(name)}"><span>تحديد</span></label>`:''}${kind==='products'?productThumbnail(item,'','thumb'):photo(image,'','thumb')}<div class="grow"><strong>${escape(name)}</strong>
       <div class="muted">${summary}</div>
       ${kind === 'products' ? `<small>${item.hidden ? 'مخفي' : 'ظاهر'}${item.barcode ? ' · ' + escape(item.barcode) : ''}</small>
         ${item.serialNumber ? `<div>الرقم التسلسلي <bdi>${escape(item.serialNumber)}</bdi></div>` : ''}
@@ -403,9 +408,10 @@ function catalogForm(kind, item, index, copyId = '') {
     ${!isBanner ? `<label>الاسم بالإنجليزية (اختياري)<input name="nameEn" maxlength="80" dir="ltr" value="${escape(isCategory ? item?.[3] || '' : item?.nameEn || '')}"></label>` : ''}
     ${category}${extra}
     ${isBanner ? `<label>مكان الإعلان<select name="placement">${Object.entries(bannerPlaces).map(([key,title])=>`<option value="${key}" ${item?.placement===key?'selected':''}>${title}</option>`).join('')}</select></label><label><input type="checkbox" name="hidden" ${item?.hidden?'checked':''}> إخفاء الإعلان</label>` : ''}
-    ${!isCategory?mediaEditor(isBanner):''}${isCategory && image ? photo(image,'الصورة الحالية','thumb') : ''}
+    ${isCategory && image ? photo(image,'الصورة الحالية','thumb') : ''}
     ${productPhotoControls(image ? 'استبدال الصورة الرئيسية' : 'الصورة الرئيسية',!item)}
     ${kind === 'products' ? '<button type="button" class="secondary" data-ha-product>HA مساعد</button>' + productPhotoPreview() : isBanner ? productPhotoPreview() : ''}
+    ${!isCategory?mediaEditor(isBanner):''}
     ${kind === 'products' ? `<section class="panel" data-product-post-art="${escape(image || '')}">
       <h3>صور النشر التلقائية</h3>
       <label><input type="checkbox" name="keepOriginalPhoto"> إبقاء خلفية الصور المرفوعة</label><p data-post-art-message role="status"></p>
@@ -619,7 +625,7 @@ async function moveCatalogItem(value) {
   catch { notify('تعذّر حفظ الترتيب.'); return; }
   render();
 }
-function cleanProductBackground(pixels,width,height) {
+function cleanProductBackground(pixels,width,height,removeSpecks=false) {
   const size = width * height;
   if (width < 20 || height < 20) return null;
   const corners = [0,width-1,size-width,size-1];
@@ -645,6 +651,30 @@ function cleanProductBackground(pixels,width,height) {
     if (i < size-width) enqueue(i+width);
   }
   if (end < size * .12 || end > size * .93) return null;
+  if (removeSpecks) {
+    // Remove isolated dust only. Preserve labels and detached accessories.
+    const limit = Math.max(3,Math.floor(size * .00025));
+    function mark(i) {
+      if (!visited[i]) { visited[i]=2; queue[tail++]=i; }
+    }
+    let tail=end;
+    for (let seed=0;seed<size;seed++) {
+      if (visited[seed]) continue;
+      tail=end;
+      mark(seed);
+      for (let pos=end;pos<tail;pos++) {
+        const idx=queue[pos], x=idx%width;
+        if(x)mark(idx-1);
+        if(x+1<width)mark(idx+1);
+        if(idx>=width)mark(idx-width);
+        if(idx+width<size)mark(idx+width);
+      }
+      if(tail-end<=limit) {
+        while(end<tail)visited[queue[end++]]=1;
+      }
+    }
+    for(let i=0;i<size;i++)if(visited[i]===2)visited[i]=0;
+  }
   let left = width, top = height, right = -1, bottom = -1;
   for (let i=0;i<size;i++) {
     if (visited[i] || pixels[i*4+3] < 20) continue;
@@ -657,10 +687,10 @@ function cleanProductBackground(pixels,width,height) {
   return [left,top,right-left+1,bottom-top+1];
 }
 
-function finishProductPhoto(source) {
+function finishProductPhoto(source,white=false) {
   const ctx = source.getContext('2d');
   const pixels = ctx.getImageData(0,0,source.width,source.height);
-  const bounds = cleanProductBackground(pixels.data,source.width,source.height);
+  const bounds = cleanProductBackground(pixels.data,source.width,source.height,white);
   if (!bounds) return source;
   ctx.putImageData(pixels,0,0);
   const canvas = document.createElement('canvas');
@@ -669,15 +699,16 @@ function finishProductPhoto(source) {
   const background = target.createLinearGradient(0,0,900,900);
   background.addColorStop(0,'#fffaf7');
   background.addColorStop(1,'#f5e5e8');
-  target.fillStyle = background;
+  target.fillStyle = white ? '#ffffff' : background;
+  target.imageSmoothingQuality='high';
   target.fillRect(0,0,900,900);
-  const scale = 736 / Math.max(bounds[2],bounds[3]);
+  const scale = (white ? 780 : 736) / Math.max(bounds[2],bounds[3]);
   const width = bounds[2]*scale, height = bounds[3]*scale;
   target.drawImage(source,...bounds,(900-width)/2,(900-height)/2,width,height);
   return canvas;
 }
 
-async function readCatalogImage(file, enhance = false, includePreviewStatus = false) {
+async function readCatalogImage(file, enhance = false, includePreviewStatus = false, white = false) {
   const allowed = ['image/jpeg','image/png','image/webp','image/avif'];
   if (!allowed.includes(file?.type) || file.size > 10000000) {
     throw new Error('اختار صورة JPG أو PNG أو WebP أو AVIF بحجم أقصى 10 MB.');
@@ -691,8 +722,8 @@ async function readCatalogImage(file, enhance = false, includePreviewStatus = fa
     canvas.width = Math.max(1,Math.round(bitmap.width * scale));
     canvas.height = Math.max(1,Math.round(bitmap.height * scale));
     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-    const finalCanvas = enhance ? finishProductPhoto(canvas) : canvas;
-    const src = finalCanvas.toDataURL('image/webp',0.82);
+    const finalCanvas = enhance ? finishProductPhoto(canvas,white) : canvas;
+    const src = finalCanvas.toDataURL('image/webp',white ? 0.94 : 0.82);
     return includePreviewStatus ? {src,backgroundRemoved:finalCanvas !== canvas} : src;
   } finally {
     bitmap.close();
