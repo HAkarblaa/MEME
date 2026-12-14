@@ -39,20 +39,36 @@ const haApprovedPhoto = new WeakMap();
   const results = find('[data-ha-results]');
   const player = find('audio');
 
-  function open(productForm) {
+  function attachProductForm(markup) {
+    const holder=document.createElement('div');
+    holder.hidden=true;
+    holder.dataset.haDetached='';
+    holder.innerHTML=markup;
+    dialog.append(holder);
+    return holder.querySelector('form');
+  }
+
+  function open(productForm, direct=false) {
     if (!cloudReady) { notify('انتظر تحميل المتجر أو سجّل الدخول.'); return; }
     document.querySelector('#quick-menu')?.close();
     dialog.querySelector('[data-ha-detached]')?.remove();
-    form = productForm;
+    form = direct ? attachProductForm(quickProductForm()) : productForm;
+    find('h2').textContent = direct ? 'إضافة منتج بمساعد HA' : 'HA مساعد';
+    prompt.placeholder = direct ? 'غسول، كلفة الشراء 1500، سعر البيع 5000، الكمية 100' : '';
+    dialog.scrollTop = 0;
     draft = picture = sourcePhoto = voice = null;
     resetVoice();
     prompt.value = photoInput.value = status.textContent = '';
     results.replaceChildren();
     find('[data-ha-photo]').hidden = false;
-    find('[data-ha-hint]').textContent = manager
+    find('[data-ha-hint]').textContent = direct
+      ? 'اكتب اسم المنتج وكلفة الشراء وسعر البيع والكمية، أو سجّل صوتك لمدة 20 ثانية. اضغط إرسال وراجع التفاصيل قبل الرفع.'
+      : manager
       ? 'أرسل صورة منتج أو سجّل تفاصيله. تگدر تسأل عن الطلبات والتقارير أو تفتح أقسام الإدارة.'
       : 'ابحث عن منتجات، اسأل شكد باقي منها، أو اطلب نصيحة لاختيار المكياج.';
-    const examples = manager
+    const examples = direct
+      ? ['روج مطفي، كلفة الشراء 3500، سعر البيع 8000، الكمية 12']
+      : manager
       ? ['أضف منتج روج مطفي سعر البيع 8000 والعدد 12', 'طلبات بغداد اليوم', 'تقرير الأرباح هذا الشهر']
       : ['شكد باقي من الروج المطفي؟', 'أريد روج تحت 10000 دينار', 'شنو أختار لمكياج يومي خفيف؟'];
     const box = find('.ha-examples');
@@ -65,6 +81,7 @@ const haApprovedPhoto = new WeakMap();
       return button;
     }));
     dialog.showModal();
+    if(direct) dialog.scrollTop=0;
   }
 
   function resetVoice() {
@@ -173,6 +190,7 @@ const haApprovedPhoto = new WeakMap();
       const input = document.createElement('input');
       wrapper.textContent = label;
       input.dataset.haField = field;
+      input.required = Boolean(form?.elements.namedItem(field)?.required);
       if (min != null) {
         input.type = 'number'; input.min = min; input.max = max; input.step = '1';
         input.value = Number.isSafeInteger(draft[field]) && draft[field] >= min && draft[field] <= max ? draft[field] : '';
@@ -220,6 +238,7 @@ const haApprovedPhoto = new WeakMap();
         link.target='_blank';link.rel='noopener';
         link.textContent = 'فتح المنتج';
         results.append(link);
+        if (form.closest('[data-ha-detached]') && location.hash==='#manage/products') render();
       } catch (error) {
         status.textContent = error.message || 'تعذّر حفظ المنتج. يمكنك المحاولة مرة ثانية.';
         apply.disabled = false;
@@ -246,7 +265,7 @@ const haApprovedPhoto = new WeakMap();
     const file=photoInput.files[0]||form?.elements.image?.files[0];
     if(!query&&!voice&&!file){status.textContent='اكتب طلب أو سجّل صوتك أو أرفق صورة.';return}
     sendButton.disabled=recordButton.disabled=find('[data-ha-close]').disabled=true;
-    status.textContent='جاري تجهيز الجواب…';
+    status.textContent=form?.isConnected?'جاري تجهيز معاينة المنتج…':'جاري تجهيز الجواب…';
     results.replaceChildren();
     try {
       if(manager||state.profile){
@@ -264,11 +283,7 @@ const haApprovedPhoto = new WeakMap();
       const photo=sourcePhoto?await encode(await (await fetch(sourcePhoto)).blob()):undefined;
       if(create){
         if(!form?.isConnected){
-          const holder=document.createElement('div');
-          holder.hidden=true;holder.dataset.haDetached='';
-          holder.innerHTML=file?catalogForm('products',undefined,-1):quickProductForm();
-          form=holder.querySelector('form');
-          dialog.append(holder);
+          form=attachProductForm(file?catalogForm('products',undefined,-1):quickProductForm());
         }
         if(file)picture=await readCatalogImage(file,true).catch(()=>sourcePhoto);
         let problem='';
@@ -297,6 +312,10 @@ const haApprovedPhoto = new WeakMap();
 
   launcher.onclick = () => open(null);
   document.addEventListener('click', event => {
+    if (manager && event.target.closest('[data-ha-add]')) {
+      open(null, true);
+      return;
+    }
     const button = event.target.closest('[data-ha-product]');
     if (button) open(button.closest('form'));
   });

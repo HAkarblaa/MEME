@@ -315,8 +315,8 @@ function catalogManagement(kind, edit) {
     <option value="expiry"${alert === 'expiry' ? ' selected' : ''}>تنبيه الصلاحية</option>
     <option value="soon"${alert === 'soon' ? ' selected' : ''}>قريب من انتهاء الصلاحية</option>
     <option value="expired"${alert === 'expired' ? ' selected' : ''}>منتهي الصلاحية</option></select></label></div>` : '';
-  return heading + `<a class="button" href="${base}:new">إضافة ${{categories:'قسم',products:'منتج',banners:'إعلان'}[kind]}</a>` +
-    (kind === 'products' ? ' <a class="button secondary" href="#manage/products:quick">إضافة منتج سريع</a> <a class="button secondary" href="#manage/products:backup">نسخة المنتجات</a>' : '') + filter +
+  return heading + (kind === 'products' ? '<div class="chips ha-product-actions">' : '') + `<a class="button" href="${base}:new">إضافة ${{categories:'قسم',products:'منتج',banners:'إعلان'}[kind]}</a>` +
+    (kind === 'products' ? ' <a class="button secondary" href="#manage/products:quick">إضافة منتج سريع</a> <button type="button" class="secondary" data-ha-add aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:middle"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg> مساعد HA</button> <a class="button secondary" href="#manage/products:backup">نسخة المنتجات</a></div>' : '') + filter +
     '<div id="admin-list">' + catalogRows(kind,'','',alert) + '</div>';
 }
 

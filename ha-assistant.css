@@ -10,3 +10,11 @@
 .ha-assistant img {width:100%;aspect-ratio:1;object-fit:contain;background:white;border-radius:.6rem}
 .ha-assistant audio {width:100%;margin-block:.6rem}
 .ha-assistant [hidden] {display:none!important}
+
+.ha-product-actions {align-items:stretch}
+.ha-product-actions > * {display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.ha-product-actions [data-ha-add] {border-color:var(--rose);font-weight:700}
+@media(max-width:620px){
+  .ha-product-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ha-product-actions > * {padding:9px 5px;font-size:14px;min-height:46px}
+}
