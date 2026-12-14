@@ -1,9 +1,15 @@
 // Store only the fields used by the public, read-only preview. No session or stock data.
 const previewCache='meme-public-catalog-v1';
 const previewUrl=new URL('./catalog-preview.json',location.href).href;
-function previewProducts(items){
-  return items.filter(p=>productVisible(p) && /^[\w-]{1,100}$/.test(p.id) &&
-    typeof p.name==='string' && Number.isFinite(p.price)).map(p=>{
+function previewProducts(items,images=new Set()){
+  const visible=items.filter(p=>productVisible(p) && /^[\w-]{1,100}$/.test(p.id) &&
+    typeof p.name==='string' && Number.isFinite(p.price));
+  for(const p of visible){
+    // Keep the service worker allowlist complete without scanning inline image bytes.
+    const remote=isStoreMedia(p.thumbnail)?p.thumbnail:p.image;
+    if(isStoreMedia(remote))images.add(remote);
+  }
+  return visible.slice(-6).map(p=>{
     const image=isStoreMedia(p.thumbnail)?p.thumbnail:p.image;
     return {
       id:String(p.id),name:p.name,nameEn:typeof p.nameEn==='string'?p.nameEn:'',
@@ -14,11 +20,10 @@ function previewProducts(items){
 async function cachePublicStore(items){
   if(managerPage || roleBlocked() || !window.caches)return;
   try{
-    const visible=previewProducts(items);
-    const cards=visible.slice(-6);
+    const images=new Set();
+    const cards=previewProducts(items,images);
     const cache=await caches.open(previewCache);
-    const images=[...new Set(visible.map(p=>p.image).filter(isStoreMedia))];
-    await cache.put(new URL('./public-images.json',location.href),Response.json(images));
+    await cache.put(new URL('./public-images.json',location.href),Response.json([...images]));
     await cache.put(previewUrl,Response.json({saved:Date.now(),cards}));
   }catch{ /* Quota limits and unavailable storage must not block shopping. */ }
 }
