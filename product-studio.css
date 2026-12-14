@@ -1,0 +1,11 @@
+.studio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.studio-card{background:white;color:var(--ink);font-weight:600;border:2px solid var(--line);padding:5px}
+.studio-card img{aspect-ratio:1;object-fit:contain;border-radius:8px;margin-bottom:6px}
+.studio-card[aria-pressed=true]{border-color:var(--rose);color:var(--rose);background:var(--pink)}
+.studio-card[aria-pressed=true]::before{content:"✓ "}
+.product-dialog .studio-card:disabled{opacity:1}
+.studio-options{border-block:1px solid var(--line);padding:12px 0;margin:12px 0}
+.studio-options small,.studio-footer small{display:block;margin-block:8px;line-height:1.65}
+.studio-footer{position:sticky;bottom:-16px;background:var(--bg);padding-block:10px}
+.studio-options button,.studio-footer button{width:100%;font-weight:bold}
+.bulk-result [data-open-studio]{margin-block:8px}

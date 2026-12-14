@@ -192,9 +192,9 @@ function restoreProductPhoto(form,retry){
   form.querySelector('[data-photo-retry]').hidden=false;
 }
 
-function productPhotoControls(label,required=false) {
+function productPhotoControls(label,required=false,studio=true) {
   return `<label>${label}<input name="image" type="file" accept="${imageTypes}" ${required?'required':''} hidden></label>
-    <div class="chips"><button type="button" data-image-picker>رفع صورة</button><button type="button" class="secondary" data-image-capture>التقاط صورة</button></div>
+    <div class="chips"><button type="button" data-image-picker>رفع صورة</button><button type="button" class="secondary" data-image-capture>التقاط صورة</button>${studio?'<button type="button" data-studio="0">استوديو المنتج</button>':''}</div>
     <input data-camera-image type="file" accept="${imageTypes}" capture="environment" hidden>`;
 }
 
@@ -352,7 +352,7 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
         ${item.quickAdded ? '<span class="status">إضافة سريعة</span>' : ''}${expiryBadge(item)}${publicationBadges(item)}` : ''}
       </div><div class="admin-actions">
       <a class="button secondary" href="#manage/${kind}:${id}">${['soon','expired'].includes(alert) ? 'تعديل الصلاحية' : 'تعديل'}</a>
-      ${kind === 'products' ? `<a class="button secondary" href="#manage/products:copy-${id}">نسخ المنتج</a> <a class="button secondary" href="#operations/marketing:${id}">تجهيز للنشر</a>` : ''}
+      ${kind === 'products' ? `<a class="button secondary" href="#manage/products:copy-${id}">نسخ المنتج</a> <button type="button" class="secondary" data-one-studio="${escape(id)}">استوديو الصور</button> <a class="button secondary" href="#operations/marketing:${id}">تجهيز للنشر</a>` : ''}
       ${kind === 'products' && ['soon','expired'].includes(alert) ? `<button type="button" class="secondary" data-expiry-hide="${id}">${item.hidden ? 'إظهار المنتج' : 'إخفاء المنتج'}</button>` : ''}${moves}
       ${['products','categories','banners'].includes(kind) ? `<button type="button" class="secondary" data-catalog-delete="${kind}" data-catalog-id="${escape(id)}">حذف</button>` : ''}
       </div></article>`;
@@ -366,7 +366,7 @@ function catalogForm(kind, item, index, copyId = '') {
   const name = isCategory ? item?.[1] : item?.name ?? item?.title;
   const image = isCategory ? item?.[2] || item?.[0] : item?.image;
   const selected = isBanner ? item?.route.split('/')[1] : item?.category;
-  const allowUnassigned = item && !item.category;
+  const allowUnassigned = item && kind==='products';
   const category = isCategory ? '' : `<label>القسم<select name="category" ${isBanner ? 'required' : ''}>${categoryOptions(selected,
     allowUnassigned ? '<option value="">بدون قسم</option>' : '<option value="">اختار القسم</option>')}</select></label>
     ${kind === 'products' ? newProductCategoryFields() : ''}`;
@@ -403,13 +403,14 @@ function catalogForm(kind, item, index, copyId = '') {
     <label>الوصف<textarea name="description" maxlength="600">${escape(item?.description || '')}</textarea></label>
     `;
   return `<form class="panel narrow" data-content="${kind}" data-index="${item && !copyId ? index : ''}" data-copy-id="${escape(copyId)}">
+    ${kind==='products'&&item&&!copyId?'<p class="muted">عدّل البيانات والصور والفيديوهات ثم اضغط حفظ. التعديل يبقى على نفس المنتج.</p>':''}
     <h2>${copyId ? 'نسخ المنتج' : item ? 'تعديل' : 'إضافة'}</h2>
     <label>${isBanner ? 'عنوان الإعلان' : kind === 'products' ? 'الاسم بالعربي' : 'الاسم'}<input name="name" maxlength="80" required value="${escape(name || '')}"></label>
     ${!isBanner ? `<label>الاسم بالإنجليزية (اختياري)<input name="nameEn" maxlength="80" dir="ltr" value="${escape(isCategory ? item?.[3] || '' : item?.nameEn || '')}"></label>` : ''}
     ${category}${extra}
     ${isBanner ? `<label>مكان الإعلان<select name="placement">${Object.entries(bannerPlaces).map(([key,title])=>`<option value="${key}" ${item?.placement===key?'selected':''}>${title}</option>`).join('')}</select></label><label><input type="checkbox" name="hidden" ${item?.hidden?'checked':''}> إخفاء الإعلان</label>` : ''}
     ${isCategory && image ? photo(image,'الصورة الحالية','thumb') : ''}
-    ${productPhotoControls(image ? 'استبدال الصورة الرئيسية' : 'الصورة الرئيسية',!item)}
+    ${productPhotoControls(image ? 'استبدال الصورة الرئيسية' : 'الصورة الرئيسية',!item,kind==='products')}
     ${kind === 'products' ? '<button type="button" class="secondary" data-ha-product>HA مساعد</button>' + productPhotoPreview() : isBanner ? productPhotoPreview() : ''}
     ${!isCategory?mediaEditor(isBanner):''}
     ${kind === 'products' ? `<section class="panel" data-product-post-art="${escape(image || '')}">
@@ -776,7 +777,7 @@ async function saveCatalogItem(form, data) {
         const image = newCategoryImage?.size ? await readCatalogImage(newCategoryImage) : 'quick-product-placeholder';
         category = 'custom-' + crypto.randomUUID();
         nextCategories = [...categories,[category,newCategoryName,image]];
-      } else if (!(source && !source.category && !category) && !categories.some(([id]) => id === category)) {
+      } else if (!(source && !category) && !categories.some(([id]) => id === category)) {
         throw new Error('اختار قسم موجود أو أضف قسم جديد.');
       }
       const price = Number(data.get('price'));

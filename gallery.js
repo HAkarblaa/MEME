@@ -28,6 +28,7 @@ function startMediaEditor(form) {
         ${key==='photos'?photo(src,'صورة '+(i+1),'thumb'):escape(src.name||String(src).split('/').pop())}
         <div class="chips">
         ${key==='photos'?(i?'<button type="button" data-act="main">تعيين كرئيسية</button>':'<strong>الرئيسية</strong>'):''}
+        ${key==='photos' && form.dataset.content==='products' && i ? '<button class="secondary" type="button" data-studio="'+i+'">استوديو المنتج</button>' : ''}
         <button type="button" class="secondary" data-act="up" ${i?'':'disabled'}>↑ للأعلى</button>
         <button type="button" class="secondary" data-act="down" ${i+1<draft[key].length?'':'disabled'}>↓ للأسفل</button>
         <button type="button" class="secondary" data-act="remove">حذف</button>
@@ -42,6 +43,7 @@ function startMediaEditor(form) {
     if(draft.selected){
       draft.selected=null;
       form.elements.image.value='';
+      productPhotoOriginals.delete(form);
       form.querySelector('[data-photo-preview]').hidden=true;
     }
   }
@@ -67,7 +69,7 @@ function startMediaEditor(form) {
     try {
       const entries=[];
       for(const file of files){
-        if(key==='photos') entries.push(await readCatalogImage(file,!form.elements.keepOriginalPhoto?.checked && form.dataset.content==='products'));
+        if(key==='photos') entries.push(await readCatalogImage(file,false));
         else {
           if(!videoTypes.includes(file.type)||!file.size||file.size>50*1024*1024)throw Error('اختر فيديو MP4 أو WebM حتى 50 ميغابايت.');
           entries.push(file);
