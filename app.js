@@ -315,6 +315,20 @@ function settings() {
     (state.settings.hideExpired ? ' checked' : '') + '> إخفاء المنتجات المنتهية تلقائياً</label><div class="chips"><button>حفظ</button><a class="button secondary" href="#manage">إلغاء</a></div></form>';
 }
 const storePreviewTab = typeof roleBlocked === 'function' && roleBlocked();
+// Admins view store pages in place: same tab, still signed in as admin, purchases stay disabled.
+const storePages = ['home','categories','shop','product','search','favorites','cart'];
+function updateAdminPreviewBar(path) {
+  let bar = document.querySelector('#admin-preview-bar');
+  const show = previewAsManager && storePages.includes(path);
+  if (!show) { bar?.remove(); return; }
+  if (bar) return;
+  bar = document.createElement('div');
+  bar.id = 'admin-preview-bar';
+  bar.className = 'preview-bar';
+  bar.setAttribute('role', 'note');
+  bar.innerHTML = '<span>' + translate('معاينة المتجر · إنت مدير المتجر') + '</span><a class="button secondary" href="#manage">' + translate('رجوع للوحة الإدارة') + '</a>';
+  document.querySelector('body > header').after(bar);
+}
 function account() {
   if (storePreviewTab) return '<h1>معاينة المتجر</h1><div class="panel"><p>هذي الصفحة تعرض المتجر مثل ما يشوفه الزائر. ' +
     'إنت بعدك مسجّل دخول كأدمن، وما تغيّر شي بحسابك.</p><a class="button" href="./#manage">رجوع للوحة الإدارة</a></div>';
@@ -403,6 +417,7 @@ function render(scroll = false) {
   const productEditor = view.querySelector('form[data-content=products]');
   if (productEditor) renderProductPostArt(productEditor);
   document.title = (previewAsManager ? translate('لوحة الإدارة') + ' | ' : '') + translate(state.settings.name);
+  updateAdminPreviewBar(path);
   document.querySelector('#store-brand').lastChild.textContent = ' ' + translate(state.settings.name);
   updateNavigation();
   if (scroll) window.scrollTo(0,0);

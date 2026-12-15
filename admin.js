@@ -60,10 +60,8 @@ function managementPage(param = '') {
     ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],
     ['settings','إعدادات المتجر','الاسم والتواصل والتوصيل']
   ];
-  const preview = customerStoreUrl();
-  preview.hash = 'home';
   return `<section class="admin-dashboard"><div class="row admin-heading"><h1>لوحة إدارة ${escape(state.settings.name)}</h1>
-    <a class="button secondary" href="${escape(preview.href)}" target="_blank" rel="noopener">معاينة المتجر</a></div>
+    <a class="button secondary" href="#home">معاينة المتجر</a></div>
     <h2>نظرة عامة</h2><div class="chips">
     <a class="button secondary" href="#manage/products:low"><span>مخزون قليل</span> · ${low}</a>
     <a class="button secondary" href="#expiry-notifications"><span>تنبيه الصلاحية</span> · ${expiry}</a>

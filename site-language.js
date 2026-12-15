@@ -220,6 +220,7 @@
 إخفاء زر التثبيت|Hide install button|شاردنەوەی دوگمەی دامەزراندن
 معاينة المتجر كزائر · إنت مسجّل كأدمن|Store preview as a visitor · You are signed in as admin|پێشبینینی فرۆشگا وەک میوان · تۆ وەک بەڕێوەبەر چوویتە ژوورەوە
 رجوع للوحة الإدارة|Back to dashboard|گەڕانەوە بۆ داشبۆرد
+معاينة المتجر · إنت مدير المتجر|Store preview · You are the store manager|پێشبینینی فرۆشگا · تۆ بەڕێوەبەری فرۆشگایت
 معاينة كزائر|Visitor preview|پێشبینینی میوان
 معاينة المتجر|Store preview|پێشبینینی فرۆشگا
 افتح الموقع في Safari، واضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.|Open in Safari, tap Share, then Add to Home Screen.|لە Safari بیکەرەوە، هاوبەشکردن دابگرە و «زیادکردن بۆ شاشەی سەرەکی» هەڵبژێرە.

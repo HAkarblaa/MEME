@@ -255,10 +255,9 @@ const haApprovedPhoto = new WeakMap();
         apply.textContent = 'تم رفع المنتج';
         const link = document.createElement('a');
         link.className = 'button secondary';
-        const url=customerStoreUrl();
-        url.hash='product/'+encodeURIComponent(saved.id);
-        link.href=url.href;
-        link.target='_blank';link.rel='noopener';
+        // Same tab: the admin stays signed in as admin while viewing the store page.
+        link.href='#product/'+encodeURIComponent(saved.id);
+        link.onclick=()=>dialog.close();
         link.textContent = 'فتح المنتج';
         results.append(link);
         if (form.closest('[data-ha-detached]') && location.hash==='#manage/products') render();
