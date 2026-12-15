@@ -3,8 +3,10 @@ const {interpret}=require('../server/assistant.cjs');
 const source=file=>fs.readFileSync(file,'utf8');
 const tokens=new Map();
 let active=true,admin=true;
-function browser(manager){
- const context=vm.createContext({URL,AbortSignal,location:{hostname:'localhost',origin:'https://localhost',reload(){}},
+let reloads=0;
+function browser(manager,search=''){
+ const context=vm.createContext({URL,URLSearchParams,AbortSignal,history:{replaceState(){}},
+   location:{hostname:'localhost',origin:'https://localhost',pathname:'/',search,reload(){reloads++}},
    window:{addEventListener(){}},document:{body:{dataset:{siteRole:manager?'manager':'customer'}},addEventListener(){}},setInterval(){},
    localStorage:{getItem:k=>tokens.get(k),setItem:(k,v)=>tokens.set(k,v),removeItem:k=>tokens.delete(k)},
    fetch:async(url,options)=>{
@@ -23,26 +25,36 @@ function browser(manager){
  return vm.runInContext(source('adam-api.js')+'\n'+source('cloud.js')+'\n;({cloud,verifyRole})',context);
 }
 (async()=>{
- const manager=browser(true);
- await manager.cloud.auth.signInWithPassword({});
+ const tick=()=>new Promise(resolve=>setTimeout(resolve,20));
+ await browser(true).cloud.auth.signInWithPassword({});
  assert.equal((await browser(true).verifyRole()).id,'test');
- assert.ok((await browser(false).cloud.auth.signInWithPassword({})).error);
+ assert.equal(tokens.get('meme-site-role'),'manager');
+ // One sign-in: the page follows the server's role instead of signing out.
  admin=false;
- await assert.rejects(browser(true).verifyRole());
- assert.equal(tokens.size,0);
+ void browser(true).verifyRole();await tick();
+ assert.equal(tokens.get('meme-site-role'),'customer');
+ assert.equal(reloads,1);
+ assert.equal(tokens.get('adam-independent-auth-session'),'sample');
  const shopper=browser(false);
- await shopper.cloud.auth.signInWithPassword({});
  assert.deepEqual((await shopper.cloud.storefront()).data,{products:[]});
  assert.equal((await browser(false).verifyRole()).id,'test');
- assert.ok((await browser(true).cloud.auth.signInWithPassword({})).error);
- await shopper.cloud.auth.signOut();
- assert.equal(tokens.size,0);
  admin=true;
- await browser(true).cloud.auth.signInWithPassword({});
+ void browser(false).verifyRole();await tick();
+ assert.equal(tokens.get('meme-site-role'),'manager');
+ assert.equal(reloads,2);
+ // The admin's "store preview" tab browses as a guest and never sends the admin session.
+ assert.equal(await browser(false,'?view=customer').verifyRole(),null);
+ assert.ok((await browser(false,'?view=customer').cloud.auth.signInWithPassword({})).error);
+ await shopper.cloud.auth.signOut();
+ assert.equal(tokens.get('adam-independent-auth-session'),undefined);
+ // A signed-out admin page falls back to the customer sign-in.
+ void browser(true).verifyRole();await tick();
+ assert.equal(tokens.get('meme-site-role'),'customer');
+ await browser(false).cloud.auth.signInWithPassword({});
  active=false;
- await assert.rejects(browser(true).verifyRole(),/expired/);
- assert.equal(tokens.size,0);
- console.log('PASS role isolation, session restoration, revocation, logout and HTTP 401 expiry');
+ await assert.rejects(browser(false).verifyRole(),/expired/);
+ assert.equal(tokens.get('adam-independent-auth-session'),undefined);
+ console.log('PASS one sign-in, role switching, store preview, logout and HTTP 401 expiry');
  const photo={mimeType:'image/png',data:'YWJj'},voice={mimeType:'audio/webm',data:'YWJj'};
  const env={HA_AI_BASE_URL:'https://example.invalid/v1',HA_AI_API_KEY:'test',HA_AI_MODEL:'vision',HA_TRANSCRIPTION_MODEL:'audio'};
  const calls=[];

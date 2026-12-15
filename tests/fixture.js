@@ -83,10 +83,11 @@ async function testPushWelcome({q,check,wait,report,user,page}){
   check(sub && !pushPostponed(),'explicit re-enable');
   await detachDevice();
   check(!sub,'logout detach');
-  localStorage.setItem(alternateKey,'other-session');
+  const realBlocked=roleBlocked;
+  roleBlocked=()=>true;
   await checkNotificationOnboarding();
   check(!welcome() && !inboxPage().includes('data-push='),'no device controls in preview');
-  localStorage.removeItem(alternateKey);
+  roleBlocked=realBlocked;
   localStorage.setItem(pushChoiceKey,'off');
   page(previewAsManager?'manage':'home');
   await report('PASS '+user.id+' onboarding, 72h reminder, blocked settings, gesture, retry, existing subscription, opt-out and logout');
@@ -398,5 +399,6 @@ async function more({page,q,check,report,wait,file,upload,editor,saveEditor,fail
  await deleteCatalogItem('products','p');
  check(products[0].deleted&&orderContent('77').includes('Old name')&&state.orders[0].items[0].price===7,'history');
  await report('PASS transfer, soft delete and historical order snapshot');
+ localStorage.setItem('meme-site-role','customer');
  location.href='/index.html?launch=1#home';
 }

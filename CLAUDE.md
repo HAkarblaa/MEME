@@ -3,7 +3,7 @@
 > لمسة بيوتي: متجر آدم
 
 ## What it is
-Beauty store (Adam store): storefront `index.html`, admin `admin.html`, push via `push-sw.js`.
+Beauty store (Adam store): one page `index.html` for customers and the admin (admin mode loads after signing in with an admin account; `admin.html` only redirects), push via `push-sw.js`.
 
 ## Backend
 - Self-hosted on Contabo: `https://adam.hakrb.cc` (containers `adam-live-*` and `adam-independent-*`). Client code: `adam-api.js`, `cloud.js`. Server code: `server/`; tests: `tests/`.

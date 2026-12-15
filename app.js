@@ -552,7 +552,7 @@ view.addEventListener('click', async event => {
     try { cloudResult(await cloud.auth.signOut()); }
     catch { notify('تعذّر تسجيل الخروج.'); return; }
     checkoutDraft = null;
-    location.hash = previewAsManager ? 'manage' : 'account';
+    location.hash = 'account';
     await loadCloud();
     return;
   } else return;

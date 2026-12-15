@@ -1,5 +1,5 @@
-// Shared by the storefront (index.html) and the admin page (admin.html).
-// Admin-only code stays in admin.js and operations.js, which customers no longer download.
+// Shared by customer and admin mode of index.html.
+// Admin-only code stays in admin.js and operations.js, which only load in admin mode.
 const catalogLists = {categories, products, banners};
 function adminCustomerContact(phone,name,orderId='') {
   if (!previewAsManager || !phone) return escape(phone || '');

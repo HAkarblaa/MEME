@@ -7,10 +7,33 @@
 <title>MEME</title>
 <link rel="preconnect" href="https://adam.hakrb.cc" crossorigin>
 <script>
+// One page for customers and the admin. The role the server last confirmed picks which code
+// loads; cloud.js checks it again after sign-in and reloads if it changed. The server still
+// enforces the role on every private request, so this choice only affects what is shown.
+(() => {
+  const session = 'adam-independent-auth-session', roleKey = 'meme-site-role';
+  let role = 'customer';
+  try {
+    if (!localStorage.getItem(session)) {
+      // Move a sign-in saved by the old two-page site. The admin session wins on shared devices.
+      const old = ['manager','customer'].find(r => localStorage.getItem('adam-independent-auth-' + r));
+      if (old) {
+        localStorage.setItem(session, localStorage.getItem('adam-independent-auth-' + old));
+        localStorage.setItem(roleKey, old);
+      }
+    }
+    for (const r of ['manager','customer']) localStorage.removeItem('adam-independent-auth-' + r);
+    const preview = new URLSearchParams(location.search).get('view') === 'customer';
+    if (!preview && localStorage.getItem(session) && localStorage.getItem(roleKey) === 'manager') role = 'manager';
+  } catch { /* Without storage the page opens as a guest storefront. */ }
+  document.documentElement.dataset.siteRole = role;
+})();
+</script>
+<script>
 // Start only the anonymous catalog while the browser downloads styles and scripts.
 (() => {
   try {
-    if (localStorage.getItem('adam-independent-auth-manager') || !AbortSignal.timeout) return;
+    if (document.documentElement.dataset.siteRole === 'manager' || !AbortSignal.timeout) return;
     const origin = ['hakrb.cc','www.hakrb.cc','hakarblaa.github.io'].includes(location.hostname)
       ? 'https://adam.hakrb.cc' : location.origin;
     const started = performance.now();
@@ -32,29 +55,26 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css?v=fast-2">
-<script src="site-language.js?v=1" defer></script>
-<script src="locale.js?v=guest-1" defer></script>
-<script src="catalog.js" defer></script>
-<script src="store-core.js?v=1" defer></script>
-<script src="gallery.js?v=fast-1" defer></script>
-<script src="storefront-stub.js?v=1" defer></script>
-<script src="adam-api.js?v=fast-1" defer></script>
-<script src="store-preview.js?v=recent-2" defer></script>
-<script src="cloud.js?v=recent-2" defer></script>
-<script src="accounts.js?v=fast-1" defer></script>
-<script src="account-sync.js?v=fast-1" defer></script>
-<script src="notifications.js?v=fast-1" defer></script>
-<script src="audit.js" defer></script>
-<script src="catalog-media.js?v=1" defer></script>
-<script src="media.js?v=fast-1" defer></script>
-<script src="app.js?v=fast-1" defer></script>
-<link rel="stylesheet" href="ha-assistant.css">
-<script src="ha-tools.js?v=fast-1" defer></script>
-<script src="ha-assistant.js?v=fast-1" defer></script>
+<link rel="stylesheet" href="ha-assistant.css?v=ha-add-1">
 <link rel="manifest" href="./adam-store.webmanifest?v=meme-2">
 <link rel="apple-touch-icon" href="./meme-icon-192.png">
 <link rel="stylesheet" href="./adam-install.css?v=2">
-<script src="./adam-install.js?v=guest-2" defer></script>
+<script>
+// Load order matters: later files use names defined by earlier ones.
+(() => {
+  const manager = document.documentElement.dataset.siteRole === 'manager';
+  const files = [
+    'site-language.js?v=1','locale.js?v=guest-1','catalog.js','store-core.js?v=1','gallery.js?v=studio-1',
+    ...(manager ? ['product-actions.js?v=studio-1','admin.js?v=core-1','operations.js?v=core-1'] : ['storefront-stub.js?v=1']),
+    'adam-api.js?v=fast-1','store-preview.js?v=one-1','cloud.js?v=one-1','accounts.js?v=fast-1','account-sync.js?v=fast-1',
+    'notifications.js?v=one-1','audit.js','catalog-media.js?v=1','media.js?v=fast-1','app.js?v=one-1',
+    'ha-tools.js?v=fast-1','ha-assistant.js?v=one-1',
+    ...(manager ? ['product-studio.js?v=1'] : ['adam-install.js?v=guest-2'])
+  ];
+  document.write((manager ? '<link rel="stylesheet" href="product-actions.css?v=1"><link rel="stylesheet" href="product-studio.css?v=1">' : '') +
+    files.map(src => '<script src="' + src + '" defer><\/script>').join(''));
+})();
+</script>
 </head>
 <body>
 <header><a class="brand" id="store-brand" href="#home"><img class="brand-mark" src="./meme-icon-192.png" width="44" height="44" alt=""> MEME</a><div class="header-actions"><a id="expiry-bell" class="button secondary" href="#expiry-notifications" aria-label="إشعارات الصلاحية" hidden><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><b id="expiry-notice-count"></b></a><button id="menu-toggle" type="button" aria-label="فتح القائمة المختصرة" aria-controls="quick-menu" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h11"/></svg></button></div></header>
@@ -72,7 +92,6 @@
       <li><a href="#favorites">المفضلة</a></li>
       <li><a id="menu-orders" href="#orders">طلباتي</a></li>
       <li><a href="#notifications">الإشعارات</a></li>
-      <li><a id="menu-admin-login" href="./admin.html">دخول الإدارة</a></li>
       <li id="menu-manage" hidden><a href="#manage">لوحة الإدارة</a></li>
       <li><a href="#settings">الإعدادات</a></li>
       <li><label for="store-language">اللغة</label><select id="store-language"><option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option><option value="ckb" lang="ckb">کوردی</option></select></li>
@@ -84,6 +103,37 @@
 <nav aria-label="التنقل الرئيسي">
 <a href="#home"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2Z"/></svg> <span>الرئيسية</span></a><a href="#categories"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg> <span>الأقسام</span></a><a href="#cart"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 8h14l2 13H3L5 8Z"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> <span>السلة <b id="count"></b></span></a><a href="#account"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2Z"/></svg> <span>حسابي</span></a>
 </nav>
+<template id="manager-menu">
+      <li><a class="menu-account" href="#account"><strong>حسابي</strong><span id="menu-name"></span><small id="menu-role" class="status"></small></a></li>
+      <li><a href="./?view=customer#home" target="_blank" rel="noopener">معاينة المتجر</a></li>
+      <li>
+        <button type="button" id="menu-categories" aria-expanded="false" aria-controls="menu-section-links">أقسام المتجر <span aria-hidden="true">▾</span></button>
+        <ul id="menu-section-links" hidden></ul>
+      </li>
+      <li><a href="#operations">المحاسبة وإدارة المخازن</a></li>
+      <li><a href="#operations/marketing">تجهيز المنشورات</a></li>
+      <li><a id="menu-orders" href="#orders">طلباتي</a></li>
+      <li><a href="#notifications">الإشعارات</a></li>
+      <li id="menu-manage" hidden><a href="#manage">لوحة الإدارة</a></li>
+      <li><a href="#settings">الإعدادات</a></li>
+      <li><label for="store-language">اللغة</label><select id="store-language"><option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option><option value="ckb" lang="ckb">کوردی</option></select></li>
+</template>
+<template id="manager-nav">
+<a href="#manage"><span>لوحة الإدارة</span></a>
+<a href="#manage/products"><span>المنتجات</span></a>
+<a href="#orders"><span>إدارة الطلبات</span></a>
+<a href="#operations"><span>المحاسبة</span></a>
+</template>
+<script>
+// Admin mode: swap in the admin menu and navigation before the page scripts run.
+if (document.documentElement.dataset.siteRole === 'manager') {
+  document.body.dataset.siteRole = 'manager';
+  document.title = 'لوحة الإدارة | MEME';
+  document.querySelector('#store-brand').href = '#manage';
+  document.querySelector('#menu-main > ul').innerHTML = document.querySelector('#manager-menu').innerHTML;
+  document.querySelector('nav').innerHTML = document.querySelector('#manager-nav').innerHTML;
+}
+</script>
 <div id="notice" role="status"></div>
 </body>
 </html>

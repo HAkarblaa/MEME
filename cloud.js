@@ -1,30 +1,40 @@
 const adamApiOrigin = ['hakrb.cc','www.hakrb.cc','hakarblaa.github.io'].includes(location.hostname)
   ? 'https://adam.hakrb.cc' : location.origin;
+// One sign-in for everyone. index.html picks admin or customer mode from siteRoleKey;
+// verifyRole() corrects it from the server and reloads the page in the right mode.
 const roleKey='adam-independent-auth-';
+const siteRoleKey='meme-site-role';
 const managerPage=document.body.dataset.siteRole==='manager';
-const authKey=roleKey+(managerPage?'manager':'customer');
-const alternateKey=roleKey+(managerPage?'customer':'manager');
+// An admin opening "معاينة المتجر" (?view=customer) browses as a guest without touching their sign-in.
+const storePreview=!managerPage&&new URLSearchParams(location.search).get('view')==='customer'&&
+  !!localStorage.getItem(roleKey+'session')&&localStorage.getItem(siteRoleKey)==='manager';
+const authKey=roleKey+(storePreview?'preview':'session');
 const legacyAuth=roleKey+'undefined';
 if(localStorage.getItem(legacyAuth)){
-  if(!localStorage.getItem(roleKey+'customer'))localStorage.setItem(roleKey+'customer',localStorage.getItem(legacyAuth));
+  if(!localStorage.getItem(roleKey+'session'))localStorage.setItem(roleKey+'session',localStorage.getItem(legacyAuth));
   localStorage.removeItem(legacyAuth);
 }
-const roleBlocked=()=>!!localStorage.getItem(alternateKey);
+function roleBlocked(){return storePreview}
 const cloud = createAdamClient(adamApiOrigin,{
   auth:{storageKey:authKey,blocked:roleBlocked,onExpired:()=>location.reload()},
   global:{fetch:storeFetch}
 });
 let verifiedUser=null;
 let checkingRole=false;
+function switchSiteRole(role){
+  try{localStorage.setItem(siteRoleKey,role)}catch{}
+  // Admins land on the dashboard; a signed-out admin lands on the sign-in page.
+  history.replaceState(null,'',location.pathname+location.search+(role==='manager'?'#manage':'#account'));
+  location.reload();
+  return new Promise(()=>{});
+}
 async function verifyRole(){
   const {session}=cloudResult(await cloud.auth.getSession());
-  if(!session?.user)return null;
+  if(!session?.user)return managerPage?switchSiteRole('customer'):null;
+  if(storePreview)return null;
   const admin=cloudResult(await cloud.rpc('is_store_admin'))===true;
-  if(admin!==managerPage){
-    await cloud.auth.signOut().catch(()=>{});
-    cloud.auth.clear();
-    throw Error('نوع الحساب غير مناسب لهذه الصفحة. سجّل الدخول بالحساب الصحيح.');
-  }
+  if(admin!==managerPage)return switchSiteRole(admin?'manager':'customer');
+  try{localStorage.setItem(siteRoleKey,admin?'manager':'customer')}catch{}
   return session.user;
 }
 async function recheckRole(){
@@ -45,7 +55,7 @@ async function recheckRole(){
   }finally{checkingRole=false}
 }
 window.addEventListener('storage',e=>{
-  if([authKey,alternateKey,null].includes(e.key))location.reload();
+  if([authKey,siteRoleKey,null].includes(e.key))location.reload();
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)recheckRole()});
 document.addEventListener('visibilitychange',recheckRole);
@@ -200,32 +210,6 @@ async function loadCloud() {
 
   try {
     verifiedUser=null;
-    if(localStorage.getItem(authKey)&&roleBlocked()){
-      cloudReady=false;
-      document.querySelector('nav').hidden=true;
-      document.querySelector('.header-actions').hidden=true;
-      view.innerHTML='<section class="panel"><p>توجد جلستان سابقتان. سجّل الخروج من إحداهما قبل المتابعة.</p><button data-end-role>تسجيل خروج '+(managerPage?'الإدارة':'الزبون')+'</button> <a href="'+(managerPage?'./':'./admin.html')+'">فتح خيار الخروج من الحساب الآخر</a></section>';
-      const button=view.querySelector('[data-end-role]');
-      button.onclick=async()=>{
-        button.disabled=true;
-        try{await detachDevice();cloudResult(await cloud.auth.signOut());location.reload()}
-        catch(error){notify(error.message);button.disabled=false}
-      };
-      return;
-    }
-    if(!localStorage.getItem(authKey)&&roleBlocked()){
-      if(!managerPage&&new URLSearchParams(location.search).has('launch')){
-        location.replace('./admin.html#manage');
-        return;
-      }
-      if(managerPage || new URLSearchParams(location.search).get('view')!=='customer'){
-        cloudReady=false;
-        document.querySelector('nav').hidden=true;
-        document.querySelector('.header-actions').hidden=true;
-        view.innerHTML='<section class="panel"><p>سجّل الخروج من الحساب الحالي قبل تغيير نوع الحساب.</p><a class="button" href="'+(managerPage?'./#account':'./admin.html#manage')+'">العودة للحساب الحالي</a></section>';
-        return;
-      }
-    }
     // The anonymous catalog can start immediately. Private queries still require a verified role.
     if(!previewAsManager)void showStorePreview(generation);
     const storefront=previewAsManager ? null : (window.takeInitialCatalog

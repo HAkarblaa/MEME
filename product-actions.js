@@ -1,4 +1,4 @@
-// Only loaded by admin.html. Selection is scoped to the current rendered list.
+// Only loaded in admin mode. Selection is scoped to the current rendered list.
 function productBulkActions(){
   return `<section class="panel product-bulk" aria-label="إدارة المنتجات المحددة">
     <div class="chips"><label><input type="checkbox" data-pick-all> تحديد الكل</label>

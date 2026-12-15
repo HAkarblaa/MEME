@@ -41,8 +41,8 @@ self.addEventListener('push',event => {
 });
 self.addEventListener('notificationclick',event => {
   event.notification.close();
-  const admin=event.notification.data?.admin===true;
-  const url = new URL(admin?'./admin.html':'./',self.registration.scope);
+  // Admin and customer share one page; it opens in the signed-in account's mode.
+  const url = new URL('./',self.registration.scope);
   url.hash = event.notification.data?.route || '#notifications';
   event.waitUntil(self.clients.openWindow(url.href));
 });

@@ -87,7 +87,7 @@ const device=id=>({endpoint:'https://fcm.googleapis.com/fcm/send/'+id,keys:{p256
  for(const route of ['#order/42','#manage-accounts/42','#audit','#notifications','https://outside.invalid']){
   listeners.push({data:{json:()=>({route,admin:['#order/42','#manage-accounts/42','#audit'].includes(route)})},waitUntil(){}});
   listeners.notificationclick({notification:{data:clicked,close(){}},waitUntil(){}});
-  assert.equal(clicked,self.registration.scope+(route.startsWith('#')&&route!=='#notifications'?'admin.html'+route:'#notifications'));
+  assert.equal(clicked,self.registration.scope+(route.startsWith('#')?route:'#notifications'));
  }
  for(const route of ['#order/301','#account']){
   listeners.push({data:{json:()=>({route,admin:false})},waitUntil(){}});
