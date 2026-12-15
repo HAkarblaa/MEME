@@ -35,6 +35,46 @@ if(document.body.dataset.siteRole==='manager')try {
 }
 const managementLabels = {categories:'الأقسام', products:'المنتجات', banners:'أشرطة الإعلانات'};
 
+// Customers grouped by phone number from the loaded orders (up to 1000 latest).
+// Cancelled orders are listed but do not count toward orders or spending.
+function customerGroups(){
+  const groups=new Map();
+  for(const order of state.orders){
+    const key=normalizePhone(String(order.phone||'')).replace(/\D/g,'')||'order:'+order.id;
+    const group=groups.get(key)||{phone:order.phone,name:order.name,orders:0,cancelled:0,spent:0,last:'',lastId:order.id};
+    if(order.status==='cancelled')group.cancelled++;
+    else{group.orders++;group.spent+=order.total||0;}
+    if(!group.last||String(order.created_at||'')>group.last){group.last=String(order.created_at||'');group.name=order.name||group.name;group.lastId=order.id;}
+    groups.set(key,group);
+  }
+  return [...groups.values()].sort((a,b)=>b.spent-a.spent||b.orders-a.orders);
+}
+function customerSummary(){
+  const list=customerGroups();
+  return list.length+' زبون · '+list.filter(c=>c.orders>1).length+' دائم';
+}
+function customersPage(){
+  if(!previewAsManager)return '';
+  const list=customerGroups();
+  const loyal=list.filter(c=>c.orders>1);
+  const kind=c=>c.orders>1?'loyal':c.orders===1?'once':'cancelled';
+  const date=value=>value?escape(new Date(value).toLocaleDateString('en-GB',{timeZone:'Asia/Baghdad'})):'';
+  const row=c=>'<article class="panel customer-row"><div class="row"><strong>'+escape(c.name||'بدون اسم')+'</strong><span class="status">'+
+    (c.orders>1?'زبون دائم':c.orders===1?'طلب مرة وحدة':'طلبات ملغية فقط')+'</span></div>'+
+    '<p>'+adminCustomerContact(c.phone,c.name)+'</p><div class="customer-stats">'+
+    '<span><b>'+format.format(c.orders)+'</b> طلب</span><span><b>'+money(c.spent)+'</b> مجموع الشراء</span>'+
+    (c.orders?'<span><b>'+money(Math.round(c.spent/c.orders))+'</b> معدل الطلب</span>':'')+
+    (c.cancelled?'<span><b>'+format.format(c.cancelled)+'</b> ملغي</span>':'')+'</div>'+
+    '<p class="muted">آخر طلب '+date(c.last)+' · <a href="#order/'+escape(c.lastId)+'">فتح الطلب</a></p></article>';
+  return '<a class="button secondary" href="#manage">‹ لوحة الإدارة</a><h1>الزبائن</h1>'+
+    (ordersLoaded?'':'<p class="muted">جاري تحميل الطلبات…</p>')+
+    '<div class="customer-totals"><div class="panel"><b>'+format.format(list.length)+'</b><span>زبون</span></div>'+
+    '<div class="panel"><b>'+format.format(loyal.length)+'</b><span>زبون دائم</span></div>'+
+    '<div class="panel"><b>'+money(loyal.reduce((t,c)=>t+c.spent,0))+'</b><span>مشتريات الدائمين</span></div>'+
+    '<div class="panel"><b>'+money(list.reduce((t,c)=>t+c.spent,0))+'</b><span>كل المشتريات</span></div></div>'+
+    (list.length?tabbedList('customers',[['loyal','الزبائن الدائمين'],['once','طلب مرة وحدة'],['cancelled','ملغي فقط']],list,kind,row)
+      :'<p>ماكو زبائن بعد.</p>');
+}
 function orderSummary(){
   const pending=state.orders.filter(order=>!['delivered','cancelled'].includes(order.status)).length;
   return state.orders.filter(o=>o.status==='pending').length+' طلب جديد · '+pending+' قيد المتابعة';
@@ -56,6 +96,7 @@ function managementPage(param = '') {
     ['notifications','الإشعارات','متابعة الطلبات وإرسال إشعار للمستخدمين'],
     ['manage-accounts','إدارة الحسابات',accountsLoaded?accountSummary():'…'],
     ['orders','الطلبات',ordersLoaded?orderSummary():'…'],
+    ['customers','الزبائن',ordersLoaded?customerSummary():'…'],
     ['operations','المحاسبة وإدارة المخازن','فواتير ومخزون وصندوق وأرباح'],
     ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],
     ['settings','إعدادات المتجر','الاسم والتواصل والتوصيل']

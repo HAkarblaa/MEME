@@ -39,6 +39,14 @@ try { state = {...initial, ...JSON.parse(localStorage.getItem(key) || localStora
 catch { state = {...initial}; }
 state.settings = storeSettings(state.settings);
 let checkoutDraft = null;
+// Delivery details from the last successful order on this device, offered on the next checkout.
+const savedCheckoutKey = 'meme-checkout-info-v1';
+function savedCheckoutInfo() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(savedCheckoutKey)) || {};
+    return Object.fromEntries(['name','phone','province','address'].filter(field => typeof saved[field] === 'string').map(field => [field,saved[field]]));
+  } catch { return {}; }
+}
 let guestOrderId = "";
 try { guestOrderId = sessionStorage.getItem("meme-guest-order") || ""; } catch {}
 state.coupon = false;
@@ -264,9 +272,12 @@ const provinces = ['بغداد','البصرة','نينوى','أربيل','الس
 function checkout() {
   if (!state.cart.length) return cart();
   if (state.profile && accountReviewMessage()) return accountReviewMessage() + '<a href="#account">حسابي</a>';
-  const draft = checkoutDraft || state.profile || {};
+  const saved = checkoutDraft ? {} : savedCheckoutInfo();
+  const draft = checkoutDraft || {...saved, ...Object.fromEntries(Object.entries(state.profile || {}).filter(([,value]) => value))};
   return '<section class="narrow"><a class="button secondary" href="#cart">رجوع</a><h1>إتمام الطلب</h1>' +
-    (state.profile ? '' : '<p>شراء بدون حساب</p>') + '<form id="checkout"><div class="panel"><h2>بيانات الاستلام</h2>' +
+    (state.profile ? '' : '<p>شراء بدون حساب</p>') +
+    (Object.keys(saved).length ? '<p class="muted saved-checkout">عبّينا معلوماتك من طلبك السابق، تأكد منها. <button type="button" class="secondary" data-forget-checkout>مسح المعلومات</button></p>' : '') +
+    '<form id="checkout"><div class="panel"><h2>بيانات الاستلام</h2>' +
     '<label>الاسم الكامل<input name="name" required maxlength="80" value="' + escape(draft.name || '') + '"></label>' +
     '<label>رقم الهاتف<input name="phone" type="tel" inputmode="tel" pattern="[+0-9٠-٩ ]{8,16}" value="' + escape(draft.phone || '') + '" required></label>' +
     '<label>المحافظة<select name="province" required><option value="">اختاري المحافظة</option>' +
@@ -421,8 +432,9 @@ function render(scroll = false) {
   pages.notifications = inboxPage;
   pages['saved-searches'] = savedSearchPage;
   pages['manage-accounts'] = accountManagement;
+  pages.customers = () => customersPage();
   pages.operations = () => operationsPage(param);
-  if(!previewAsManager)for(const page of ['manage','operations','settings','manage-accounts','audit','expiry-notifications'])delete pages[page];
+  if(!previewAsManager)for(const page of ['manage','operations','settings','manage-accounts','audit','expiry-notifications','customers'])delete pages[page];
   view.innerHTML = Object.hasOwn(pages,path) ? pages[path]() : '<h1>الصفحة غير موجودة</h1><a href="#home">الرئيسية</a>';
   if(['shop','categories'].includes(path))view.insertAdjacentHTML('afterbegin',bannerStrip(path));
   const strips=view.querySelectorAll('[data-strip]');
@@ -495,6 +507,7 @@ view.addEventListener('click', async event => {
   if (button.hasAttribute('data-stop-barcode')) { stopProductBarcodeScan?.(); return; }
   const data = button.dataset;
   if (button.hasAttribute('data-cancel-checkout')) { checkoutDraft = null; location.hash = 'cart'; return; }
+  if (button.hasAttribute('data-forget-checkout')) { try { localStorage.removeItem(savedCheckoutKey); } catch {} render(); return; }
   if(data.requestCancel&&!previewAsManager&&state.profile){
     if(button.disabled||!confirm('إرسال طلب الإلغاء للإدارة؟ يبقى الطلب فعالاً لحين موافقتهم.'))return;
     const result=view.querySelector('[data-cancel-result]');
@@ -675,6 +688,7 @@ view.addEventListener('submit', async event => {
         token:draft.token,customer:draft.name,telephone:draft.phone,district:draft.province,
         address:draft.address,lines:state.cart
       }));
+      try { localStorage.setItem(savedCheckoutKey, JSON.stringify({name:draft.name,phone:draft.phone,province:draft.province,address:draft.address})); } catch {}
       checkoutDraft = null;
       state.cart = [];
       try { save(); } catch {}
