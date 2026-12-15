@@ -360,10 +360,10 @@ function catalogManagement(kind, edit) {
     if (edit !== 'new' && (!item || item.deleted)) return heading + '<p>العنصر غير موجود.</p>';
     return heading + '<a class="button secondary" href="' + base + '">رجوع</a>' + catalogForm(kind,item,index);
   }
-  const filter = kind === 'products' ? `<div class="admin-filters"><label>بحث بالاسم أو الباركود أو الرقم التسلسلي<input id="admin-search" type="search"></label>
+  const filter = kind === 'products' ? `<div class="admin-filters product-filters"><label class="filter-search"><span class="sr-only">بحث بالمنتجات</span><input id="admin-search" type="search" placeholder="🔍 بحث بالاسم أو الباركود أو الرقم التسلسلي"></label>
     <label>القسم<select id="admin-category-filter">${categoryOptions('', '<option value="">كل الأقسام</option>')}</select></label>
     <label>البراند<select id="admin-brand"><option value="">كل البراندات</option>${brandOptions(products)}</select></label>
-    <label>تنبيهات المنتجات<select id="admin-alert"><option value="">كل المنتجات</option>
+    <label>التنبيهات<select id="admin-alert"><option value="">كل المنتجات</option>
     <option value="low"${alert === 'low' ? ' selected' : ''}>مخزون قليل</option>
     <option value="expiry"${alert === 'expiry' ? ' selected' : ''}>تنبيه الصلاحية</option>
     <option value="soon"${alert === 'soon' ? ' selected' : ''}>قريب من انتهاء الصلاحية</option>

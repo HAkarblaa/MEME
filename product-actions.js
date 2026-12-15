@@ -1,13 +1,14 @@
 // Only loaded in admin mode. Selection is scoped to the current rendered list.
 function productBulkActions(){
-  return `<section class="panel product-bulk" aria-label="إدارة المنتجات المحددة">
-    <div class="chips"><label><input type="checkbox" data-pick-all> تحديد الكل</label>
+  // Compact bar: the actions for selected products appear only once something is selected.
+  return `<section class="panel product-bulk" data-picked="false" aria-label="إدارة المنتجات المحددة">
+    <div class="bulk-row"><label><input type="checkbox" data-pick-all> تحديد الكل</label>
     <span data-picked-count role="status">المحدد 0</span>
-    <button type="button" class="secondary" data-bulk="clear" disabled>إلغاء التحديد</button></div>
-    <div class="chips"><button type="button" data-bulk="photos" disabled>استوديو صور المنتجات</button>
-    <button type="button" class="secondary" data-bulk="remove" disabled>حذف المحدد</button>
     <button type="button" class="bulk-danger" data-bulk="all">حذف الكل</button></div>
-    <small>التحديد يشمل نتائج البحث الظاهرة فقط. تغيير الفلاتر يلغي التحديد.</small>
+    <div class="bulk-row bulk-picked"><button type="button" data-bulk="photos" disabled>استوديو الصور</button>
+    <button type="button" class="secondary" data-bulk="remove" disabled>حذف المحدد</button>
+    <button type="button" class="secondary" data-bulk="clear" disabled>إلغاء التحديد</button></div>
+    <small class="bulk-picked">التحديد يشمل نتائج البحث الظاهرة فقط. تغيير الفلاتر يلغي التحديد.</small>
   </section>`;
 }
 
@@ -103,6 +104,7 @@ async function openProductCamera(form){
     all.checked=!!n&&n===items.length;
     all.disabled=!items.length;
     bar.querySelector('[data-picked-count]').textContent='المحدد '+n+' من '+items.length;
+    bar.dataset.picked=String(n>0);
     for(const b of bar.querySelectorAll('[data-bulk]')){
       const global=b.dataset.bulk==='all';
       b.disabled=global?!items.length||items.length!==active().length:!n;

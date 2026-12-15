@@ -20,3 +20,4 @@
 .bulk-pair figure {margin:0;text-align:center}
 .bulk-pair img {aspect-ratio:1;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:white}
 @media(max-width:540px){.product-bulk button {flex:auto;padding:8px;font-size:13px}.product-bulk .chips{gap:7px}.pick-product{padding:1px}}
+.product-bulk .bulk-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0}.product-bulk .bulk-row .bulk-danger{margin-inline-start:auto}.product-bulk[data-picked=false] .bulk-picked{display:none}.product-bulk .bulk-picked button{font-size:14px}

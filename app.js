@@ -375,6 +375,23 @@ function tabbedList(key, groups, items, groupOf, row, empty = '<p>ماكو عن�
   return '<div class="list-tabs" role="tablist">' + tabs.map(([value,label]) => tab(value,label,counts[value])).join('') +
     (tabs.length > 1 ? tab('all','الكل',items.length) : '') + '</div>' + (shown.map(row).join('') || empty);
 }
+document.addEventListener('change', async event => {
+  const pick = event.target.closest('[data-order-status]');
+  if (!pick || !previewAsManager) return;
+  const order = state.orders.find(item => String(item.id) === pick.dataset.orderStatus);
+  const status = pick.value;
+  const reset = () => { pick.value = order?.status || 'pending'; };
+  if (!order || !Object.hasOwn(orderStatuses,status) || status === order.status) return reset();
+  if (!confirm('تغيير حالة الطلب إلى "' + orderStatuses[status] + '"؟' + (status === 'cancelled' || status === 'delivered' ? '\nبعدها ما تگدر تغيّر حالته مرة ثانية.' : ''))) return reset();
+  pick.disabled = true;
+  try {
+    cloudResult(await cloud.rpc('lamsa_order_status',{target_order:order.id,next_status:status}));
+    order.status = status;
+    notify('تم تغيير الحالة إلى ' + orderStatuses[status] + '. الزبون اللي عنده حساب يوصله إشعار.');
+    render();
+    void refreshCloudOrders().then(() => { if (route().path === 'orders') render(); }).catch(() => {});
+  } catch (error) { reset(); pick.disabled = false; notify(error.message); }
+});
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-list-tab]');
   if (!button) return;
@@ -384,9 +401,14 @@ document.addEventListener('click', event => {
 function orderContent(id) {
   if (!id) {
     const statusOf = order => orderStatuses[order.status] ? order.status : 'confirmed';
-    const row = order => '<a class="panel row order-list-row" href="#order/' + escape(order.id) + '"><span>طلب <bdi>#' + escape(order.id) +
-      '</bdi></span><span>' + money(order.total) + '</span><span class="status">' +
-      orderStatuses[statusOf(order)] + '</span></a>';
+    // Admin: open orders get a status menu right in the list (the server only allows moving forward from pending).
+    const statusPick = order => previewAsManager && !['delivered','cancelled'].includes(statusOf(order)) ?
+      '<select class="order-status-pick" data-order-status="' + escape(order.id) + '" aria-label="حالة الطلب">' +
+      Object.entries(orderStatuses).map(([value,label]) => '<option value="' + value + '"' + (value === statusOf(order) ? ' selected' : '') +
+        (value === 'pending' ? ' disabled' : '') + '>' + label + '</option>').join('') + '</select>' :
+      '<span class="status">' + orderStatuses[statusOf(order)] + '</span>';
+    const row = order => '<div class="panel row order-list-row"><a class="order-link" href="#order/' + escape(order.id) + '"><span>طلب <bdi>#' + escape(order.id) +
+      '</bdi></span><span>' + money(order.total) + '</span></a>' + statusPick(order) + '</div>';
     return (previewAsManager ? '<a class="button secondary" href="#manage">‹ لوحة الإدارة</a>' : '') + '<h1>' + orderLabel + '</h1>' +
       (state.orders.length ? tabbedList('orders',Object.entries(orderStatuses),state.orders,statusOf,row) : '<p>ماكو طلبات حالياً.</p>');
   }
