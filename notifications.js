@@ -94,7 +94,10 @@ async function sendStoreNotice(data,form){
 }
 
 const pushBlockedHelp='الإشعارات محظورة. من إعدادات الجهاز، افتح التطبيقات ثم MEME أو Chrome ثم الإشعارات واسمح بها. في Chrome، افتح إعدادات الموقع واسمح بالإشعارات ثم أعد فتح MEME.';
-const pushChoiceKey='meme-push-choice-'+(managerPage?'admin':'customer');
+// v2: ask everyone once more, including devices that chose "لاحقاً" or turned it off before guests
+// could subscribe. The browser's own block still wins; the prompt then explains how to allow it.
+const pushChoiceKey='meme-push-choice-v2-'+(managerPage?'admin':'customer');
+try{localStorage.removeItem('meme-push-choice-'+(managerPage?'admin':'customer'))}catch{}
 const pushOwnerKey='meme-push-owner';
 const pushDelay=3*24*60*60*1000;
 const pushConflict='يوجد اشتراك آخر على هذا الجهاز';
