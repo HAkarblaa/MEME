@@ -127,6 +127,11 @@ function createMeme({directory,isAdmin,orderOwner=async()=>null,origin='https://
     if(!target)return;
     return publish(kind+':'+id+':'+status,0,labels[status],'افتح التطبيق لعرض التفاصيل.',account?'#account':'#order/'+id,String(target));
   }
+  // Push for chat.cjs: one notice per message, to all admin devices or to one customer's devices.
+  function alert({admin,owner=null,id,title,body,route}){
+    check(/^chat:\d{1,15}$/.test(id)&&(owner==null||idPattern.test(owner))&&/^#messages(\/[\w-]{1,100})?$/.test(route));
+    return publish(id,admin?1:0,title,body,route,admin?null:owner);
+  }
   const videos=path.join(directory,'videos');
   fs.mkdirSync(videos,{recursive:true,mode:0o700});
   async function upload(bytes,type,user){
@@ -195,6 +200,6 @@ function createMeme({directory,isAdmin,orderOwner=async()=>null,origin='https://
       res.set('X-Content-Type-Options','nosniff').sendFile(req.params.name,{root:videos,acceptRanges:true});
     });
   }
-  return {mount,observe,event,customerEvent,request,upload,assistant,close:()=>db.close()};
+  return {mount,observe,event,customerEvent,alert,request,upload,assistant,close:()=>db.close()};
 }
 module.exports={createMeme};

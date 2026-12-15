@@ -70,6 +70,8 @@ function createAdamClient(origin, options) {
       },
     },
     push:data=>request('/api/meme/push',data),
+    chat:data=>request('/api/meme/chat',data),
+    chatFile:blob=>request('/api/meme/chat-file',blob,blob.type),
     uploadVideo:blob=>request('/api/meme/video',blob,blob.type),
     uploadPhoto:blob=>request('/api/media',blob,blob.type),
   };

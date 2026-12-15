@@ -43,7 +43,7 @@ self.addEventListener('push',event => {
     renotify:Boolean(message.tag),
     vibrate:[250,120,250],
     requireInteraction:message.admin===true,
-    data:{admin:message.admin,route:message.route==='#account'||message.route==='#audit' || /^#(?:product|order|manage-accounts)\/[a-zA-Z0-9_-]{1,100}$/.test(message.route) ? message.route : '#notifications'}
+    data:{admin:message.admin,route:message.route==='#account'||message.route==='#audit' || /^#(?:(?:product|order|manage-accounts|messages)\/[a-zA-Z0-9_-]{1,100}|messages)$/.test(message.route) ? message.route : '#notifications'}
   }));
 });
 self.addEventListener('notificationclick',event => {

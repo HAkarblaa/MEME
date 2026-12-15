@@ -117,6 +117,7 @@ function managementPage(param = '') {
     ['manage/products','المنتجات',products.filter(p => !p.deleted).length + ' منتج'],
     ['manage/banners','أشرطة الإعلانات',banners.length + ' إعلان'],
     ['audit','سجل الإدارة والبلاغات','مراجعة القرارات والتعديلات'],
+    ['messages','الرسائل','محادثات الزبائن'],
     ['notifications','الإشعارات','متابعة الطلبات وإرسال إشعار للمستخدمين'],
     ['manage-accounts','إدارة الحسابات',accountsLoaded?accountSummary():'…'],
     ['orders','الطلبات',ordersLoaded?orderSummary():'…'],

@@ -350,7 +350,7 @@ function account() {
     '<a class="button secondary" href="#signup">إنشاء حساب</a></div><a href="#orders">طلباتي</a>';
   return '<h1>حسابي</h1><div class="panel"><h2>' + escape(state.profile.name) + '</h2>' +
     escape(state.profile.identifier || '') + '</div>' + accountReviewMessage() + '<div class="panel"><a class="line row" href="#orders">طلباتي <span>‹</span></a>' +
-    '<a class="line row" href="#favorites">المفضلة <span>‹</span></a><a class="line row" href="#profile">تعديل الحساب والعنوان <span>‹</span></a><a class="line row" href="#saved-searches">البحث المحفوظ <span>‹</span></a></div>' +
+    '<a class="line row" href="#messages">راسلنا <span>‹</span></a><a class="line row" href="#favorites">المفضلة <span>‹</span></a><a class="line row" href="#profile">تعديل الحساب والعنوان <span>‹</span></a><a class="line row" href="#saved-searches">البحث المحفوظ <span>‹</span></a></div>' +
     '<button class="secondary" data-logout>تسجيل الخروج</button>';
 }
 function profile() {
@@ -452,6 +452,7 @@ function render(scroll = false) {
   pages.audit = auditPage;
   pages.report = () => productReportPage(param);
   pages.notifications = inboxPage;
+  pages.messages = () => messagesPage(param);
   pages['saved-searches'] = savedSearchPage;
   pages['manage-accounts'] = accountManagement;
   pages.customers = () => customersPage();
@@ -479,6 +480,7 @@ function render(scroll = false) {
   if (productEditor) renderProductPostArt(productEditor);
   document.title = (previewAsManager ? translate('لوحة الإدارة') + ' | ' : '') + translate(state.settings.name);
   updateAdminPreviewBar(path);
+  if (path === 'messages') void loadMessages(param || ''); else stopMessages();
   document.querySelector('#store-brand').lastChild.textContent = ' ' + translate(state.settings.name);
   updateNavigation();
   if (scroll) window.scrollTo(0,0);
