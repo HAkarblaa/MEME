@@ -159,13 +159,15 @@ async function checkNotificationOnboarding(){
     if(sub && Notification.permission==='granted'){
       const prior=localStorage.getItem(pushOwnerKey);
       if(!prior || prior===owner)return;
-      // A guest who signs in keeps the same customer endpoint for private order updates.
-      if(prior==='guest' && !managerPage && verifiedUser){
+      // A guest who signs in keeps the same customer endpoint for private order updates, and an
+      // admin who signs in on a phone that subscribed as a visitor or customer moves it to admin
+      // alerts (new orders, sign-ups), since the browser already allowed notifications.
+      if((prior==='guest' && !managerPage && verifiedUser) || (managerPage && verifiedUser && !prior.startsWith('admin:'))){
         await withPushLock(async()=>{
-          if(owner!==pushOwner() || pushPostponed() || localStorage.getItem(pushOwnerKey)!=='guest')return;
+          if(owner!==pushOwner() || pushPostponed() || localStorage.getItem(pushOwnerKey)!==prior)return;
           const current=await reg.pushManager.getSubscription();
           if(current && current.endpoint===sub.endpoint && owner===pushOwner()){
-            cloudResult(await cloud.push({op:'add',subscription:current,admin:false}));
+            cloudResult(await cloud.push({op:'add',subscription:current,admin:managerPage}));
             localStorage.setItem(pushOwnerKey,owner);
           }
         });
