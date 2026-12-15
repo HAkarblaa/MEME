@@ -6,7 +6,6 @@ const entryNames = {
   opening:'رصيد افتتاحي للصندوق', stockOpening:'رصيد افتتاحي للمخزن', purchase:'شراء', sale:'بيع', transfer:'تحويل مخزني', count:'تسوية جرد',
   return:'مرتجع بيع', expense:'مصروف', withdrawal:'سحب المالك', receipt:'وصل قبض', payment:'وصل دفع'
 };
-const localDay = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0,10);
 const operationsId = () => crypto.randomUUID();
 
 // The opening snapshot commits with the product. Ledger writes retain the entry
@@ -29,12 +28,7 @@ function includeProductOpenings(book, catalog = products) {
   return book;
 }
 
-function operationTotals(entries) {
-  return entries.reduce((totals,e) => {
-    for (const key of Object.keys(totals)) totals[key] += e[key] || 0;
-    return totals;
-  },{cash:0,revenue:0,cost:0,expense:0,withdrawal:0});
-}
+
 
 function partyBalance(entries, party, side) {
   return entries.filter(e => e.party === party).reduce((sum,e) => sum + (e[side] || 0),0);

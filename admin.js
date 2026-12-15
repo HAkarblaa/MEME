@@ -5,18 +5,6 @@ function publicationBadges(product) {
   ).join('') + '</div>';
 }
 const contentKey = 'lamsa-custom-content-v2';
-const catalogLists = {categories, products, banners};
-function adminCustomerContact(phone,name,orderId='') {
-  if (!previewAsManager || !phone) return escape(phone || '');
-  const digits=normalizePhone(String(phone)).replace(/\D/g,'').replace(/^0/,'964');
-  if(!/^\d{8,15}$/.test(digits))return escape(phone);
-  const message=encodeURIComponent('Hello ' + (name || '') + (orderId ? ' about order ' + orderId : '') + ' from MEME.');
-  const safePhone=escape(String(phone));
-  return '<a href="tel:' + safePhone + '">' + safePhone + '</a><div class="chips">' +
-    '<a class="button secondary" href="tel:' + safePhone + '">Phone call</a>' +
-    '<a class="button secondary" href="https://wa.me/' + digits + '?text=' + message + '" target="_blank" rel="noopener">WhatsApp chat</a>' +
-    '<a class="button secondary" href="https://wa.me/' + digits + '" target="_blank" rel="noopener" title="If WhatsApp calling is unavailable, call from the chat">WhatsApp call (from chat)</a></div>';
-}
 function withoutDemoItems(kind, items, accountingProductIds = new Set()) {
   if (kind === 'categories') {
     return items.filter(item => !demoCategories.some(([id,name]) =>
@@ -46,7 +34,6 @@ if(document.body.dataset.siteRole==='manager')try {
   // Start with an empty catalog if saved content cannot be read.
 }
 const managementLabels = {categories:'الأقسام', products:'المنتجات', banners:'أشرطة الإعلانات'};
-const imageTypes = 'image/jpeg,image/png,image/webp,image/avif';
 
 function orderSummary(){
   const pending=state.orders.filter(order=>!['delivered','cancelled'].includes(order.status)).length;
@@ -709,28 +696,6 @@ function finishProductPhoto(source,white=false) {
   return canvas;
 }
 
-async function readCatalogImage(file, enhance = false, includePreviewStatus = false, white = false) {
-  const allowed = ['image/jpeg','image/png','image/webp','image/avif'];
-  if (!allowed.includes(file?.type) || file.size > 10000000) {
-    throw new Error('اختار صورة JPG أو PNG أو WebP أو AVIF بحجم أقصى 10 MB.');
-  }
-  let bitmap;
-  try { bitmap = await createImageBitmap(file); }
-  catch { throw new Error('تعذّر فتح الصورة. اختار صورة ثانية.'); }
-  try {
-    const scale = Math.min(1,1000 / Math.max(bitmap.width,bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1,Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1,Math.round(bitmap.height * scale));
-    canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-    const finalCanvas = enhance ? finishProductPhoto(canvas,white) : canvas;
-    const src = finalCanvas.toDataURL('image/webp',white ? 0.94 : 0.82);
-    return includePreviewStatus ? {src,backgroundRemoved:finalCanvas !== canvas} : src;
-  } finally {
-    bitmap.close();
-  }
-}
-
 async function saveCatalogItem(form, data) {
   if (!previewAsManager) return;
   const kind = form.dataset.content;
@@ -971,9 +936,6 @@ function parseVariants(value, id) {
     return {name,color,nameEn,stock:stock + soldQuantity(id,name)};
   });
 }
-function displayExpiry(iso) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : '';
-}
 function parseExpiry(value) {
   const text = (value || '').trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16));
   if (!text) return '';
@@ -985,12 +947,6 @@ function parseExpiry(value) {
     if (year !== '0000' && Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso + 'T')) return iso;
   }
   throw new Error('اكتب تاريخ صحيح بترتيب يوم / شهر / سنة.');
-}
-function expiryStatus(iso, now = new Date()) {
-  if (!displayExpiry(iso)) return '';
-  const today = Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
-  const days = (Date.parse(iso) - today) / 86400000;
-  return days < 0 ? 'expired' : days <= 30 ? 'soon' : '';
 }
 const expiryLabels = {soon:'قريب من انتهاء الصلاحية',expired:'منتهي الصلاحية'};
 function expiryBadge(product) {
