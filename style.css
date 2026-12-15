@@ -272,3 +272,8 @@ fieldset label{padding:6px 0}
   @keyframes store-pulse{to{opacity:.48}}
 }
 .catalog-preview small{display:block;padding:10px;color:var(--rose)}
+/* Quick fixes: hide repeated home title visually, keep favorites on one line, solid purchase bar. */
+.shop-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+.narrow>.row:has([data-favorite]){flex-wrap:wrap;gap:8px}
+[data-favorite]{white-space:nowrap}
+.narrow .purchase-bar{background:var(--bg);border-top:1px solid var(--line)}

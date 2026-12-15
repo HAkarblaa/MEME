@@ -7,8 +7,13 @@
   const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+  const dismissKey = 'meme-install-dismissed';
+  function dismissed() {
+    try { return localStorage.getItem(dismissKey) === '1'; } catch { return false; }
+  }
+
   function showInstallControl() {
-    if (!document.body || installPanel) return;
+    if (!document.body || installPanel || dismissed()) return;
 
     installPanel = document.createElement('aside');
     installPanel.className = 'adam-install';
@@ -43,7 +48,17 @@
       }
     });
 
-    installPanel.append(install, instructions);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'adam-install-close';
+    close.textContent = '×';
+    close.setAttribute('aria-label', localized('إخفاء زر التثبيت'));
+    close.addEventListener('click', () => {
+      try { localStorage.setItem(dismissKey, '1'); } catch { /* Hide for this visit only. */ }
+      installPanel.remove();
+    });
+
+    installPanel.append(install, close, instructions);
     const header = document.querySelector('body > header');
     if (header) header.after(installPanel);
     else document.body.prepend(installPanel);

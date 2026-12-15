@@ -15,3 +15,7 @@
 }
 .adam-install:has(button[hidden]):has(p[hidden]) { display: none; }
 .adam-install p { margin-block: .4rem; }
+.adam-install { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.adam-install button { padding: .35rem .75rem; font-size: .9rem; }
+.adam-install .adam-install-close { background: transparent; color: #98234b; padding: .35rem .55rem; }
+.adam-install p { flex-basis: 100%; }
