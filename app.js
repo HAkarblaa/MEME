@@ -314,7 +314,10 @@ function settings() {
     background + '"></label><label><input type="checkbox" name="hideExpired"' +
     (state.settings.hideExpired ? ' checked' : '') + '> إخفاء المنتجات المنتهية تلقائياً</label><div class="chips"><button>حفظ</button><a class="button secondary" href="#manage">إلغاء</a></div></form>';
 }
+const storePreviewTab = typeof roleBlocked === 'function' && roleBlocked();
 function account() {
+  if (storePreviewTab) return '<h1>معاينة المتجر</h1><div class="panel"><p>هذي الصفحة تعرض المتجر مثل ما يشوفه الزائر. ' +
+    'إنت بعدك مسجّل دخول كأدمن، وما تغيّر شي بحسابك.</p><a class="button" href="./#manage">رجوع للوحة الإدارة</a></div>';
   if (previewAsManager) return '<h1>حسابي</h1><div class="panel"><h2>' +
     escape(state.settings.name) + '</h2><span class="status">مدير المتجر</span></div>' +
     '<a class="button" href="#manage">لوحة الإدارة</a> <button class="secondary" data-logout>تسجيل الخروج</button>';
@@ -712,7 +715,15 @@ const quickMenu = document.querySelector('#quick-menu');
 const menuSectionLinks = document.querySelector('#menu-section-links');
 const menuCategories = document.querySelector('#menu-categories');
 document.querySelector('#menu-manage').hidden = !previewAsManager;
-document.querySelector('#menu-role').textContent = previewAsManager ? 'مدير المتجر' : 'زبون';
+document.querySelector('#menu-role').textContent = previewAsManager ? 'مدير المتجر' : storePreviewTab ? 'معاينة كزائر' : 'زبون';
+if (storePreviewTab) {
+  // The admin's preview tab browses as a guest; say so on every page and offer the way back.
+  const bar = document.createElement('div');
+  bar.className = 'preview-bar';
+  bar.setAttribute('role', 'note');
+  bar.innerHTML = '<span>معاينة المتجر كزائر · إنت مسجّل كأدمن</span><a class="button secondary" href="./#manage">رجوع للوحة الإدارة</a>';
+  document.querySelector('body > header').after(bar);
+}
 document.querySelector('#menu-orders').textContent = orderLabel;
 
 function showMenuSections(show) {
