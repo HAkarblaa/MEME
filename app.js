@@ -433,8 +433,9 @@ function render(scroll = false) {
   pages['saved-searches'] = savedSearchPage;
   pages['manage-accounts'] = accountManagement;
   pages.customers = () => customersPage();
+  pages.visitors = () => visitorsPage();
   pages.operations = () => operationsPage(param);
-  if(!previewAsManager)for(const page of ['manage','operations','settings','manage-accounts','audit','expiry-notifications','customers'])delete pages[page];
+  if(!previewAsManager)for(const page of ['manage','operations','settings','manage-accounts','audit','expiry-notifications','customers','visitors'])delete pages[page];
   view.innerHTML = Object.hasOwn(pages,path) ? pages[path]() : '<h1>الصفحة غير موجودة</h1><a href="#home">الرئيسية</a>';
   if(['shop','categories'].includes(path))view.insertAdjacentHTML('afterbegin',bannerStrip(path));
   const strips=view.querySelectorAll('[data-strip]');

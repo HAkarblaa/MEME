@@ -50,6 +50,7 @@ function inboxPage() {
   const composer = previewAsManager && state.profile ? `<form class="panel" id="send-notice"><h2>إرسال إشعار للمستخدمين</h2>
     <label>عنوان الإشعار<input name="title" maxlength="100" required></label>
     <label>نص الإشعار<textarea name="body" maxlength="500" required></textarea></label>
+    ${noticeRecipients()}
     <button>معاينة</button><div data-confirm></div><p role="status" data-send-result>${escape(sendResult)}</p></form>` : '';
   const pushStatus=window.Notification?.permission==='denied'?pushBlockedHelp:pushError;
   const controls=roleBlocked()?'':'<div class="panel"><div class="chips"><button data-push="add">تفعيل إشعارات هذا الجهاز</button><button class="secondary" data-push="remove">إيقاف الإشعارات</button></div><p role="status" id="push-status">'+escape(pushStatus)+'</p></div>';
@@ -60,33 +61,52 @@ function inboxPage() {
     escape(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Baghdad'}).format(new Date(note.created_at))) +
     '</time>'+((previewAsManager?note.route==='#audit'||/^#(order|manage-accounts)\/[\w-]+$/.test(note.route):note.route==='#account'||/^#order\/[\w-]+$/.test(note.route))?'<p><a class="button" href="'+escape(note.route)+'">عرض التفاصيل</a></p>':'')+'</article>').join('') || '<p>ماكو إشعارات حالياً.</p>');
 }
+// Recipients: everyone (all subscribed devices, guests included) or chosen customer accounts.
+function noticeRecipients(){
+  const people=(typeof reviewAccounts==='undefined'?[]:reviewAccounts).filter(row=>!row.is_admin&&row.account.status==='approved');
+  return '<fieldset class="notice-to"><legend>إرسال إلى</legend>'+
+    '<label><input type="radio" name="to" value="all" checked> الكل (كل الأجهزة المشتركة)</label>'+
+    '<label><input type="radio" name="to" value="chosen"'+(people.length?'':' disabled')+'> زبائن أختارهم'+(people.length?'':' (ماكو حسابات موافق عليها)')+'</label>'+
+    (people.length?'<div class="notice-people" data-notice-people><input type="search" placeholder="بحث بالاسم أو الرقم" data-notice-search>'+
+      people.map(({account:a})=>'<label data-person="'+escape(((a.full_name||'')+' '+(a.username||'')+' '+(a.phone||'')).toLowerCase())+'"><input type="checkbox" name="person" value="'+escape(a.user_id)+'"> '+
+        escape(a.full_name||a.username||'بدون اسم')+(a.phone?' · <bdi>'+escape(a.phone)+'</bdi>':'')+'</label>').join('')+'</div>':'')+
+    '<p class="muted">الزبون بدون حساب يوصله بس إشعار "الكل".</p></fieldset>';
+}
+document.addEventListener('input',event=>{
+  const search=event.target.closest('[data-notice-search]');
+  if(!search)return;
+  const term=search.value.trim().toLowerCase();
+  for(const row of search.parentElement.querySelectorAll('[data-person]'))row.hidden=Boolean(term)&&!row.dataset.person.includes(term);
+});
 async function sendStoreNotice(data,form){
   const title=data.get('title').trim(),body=data.get('body').trim();
+  const chosen=data.get('to')==='chosen'?data.getAll('person'):null;
   const result=form.querySelector('[data-send-result]');
   const preview=form.querySelector('[data-confirm]');
   if(!title||!body){result.textContent='أكمل العنوان والنص.';return}
-  const payload=JSON.stringify([title,body]);
+  if(chosen&&!chosen.length){result.textContent='اختار زبون واحد على الأقل.';return}
+  const payload=JSON.stringify([title,body,chosen]);
   if(form.dataset.preview!==payload){
     form.dataset.preview=payload;
     form.dataset.request=crypto.randomUUID();
-    preview.innerHTML='<article class="panel"><strong>'+escape(title)+'</strong><p>'+escape(body)+'</p></article>';
+    preview.innerHTML='<article class="panel"><strong>'+escape(title)+'</strong><p>'+escape(body)+'</p><p class="muted">'+(chosen?'إلى '+chosen.length+' زبون مختار':'إلى الكل')+'</p></article>';
     form.querySelector('button').textContent='إرسال الإشعار';
     result.textContent='راجع المعاينة ثم أكّد الإرسال.';
     form.oninput=()=>{delete form.dataset.preview;preview.replaceChildren();form.querySelector('button').textContent='معاينة';result.textContent=''};
     return;
   }
-  if(!confirm('تأكيد إرسال الإشعار للأجهزة المشتركة؟'))return;
+  if(!confirm(chosen?'تأكيد إرسال الإشعار إلى '+chosen.length+' زبون مختار؟':'تأكيد إرسال الإشعار لكل الأجهزة المشتركة؟'))return;
   result.textContent='جارٍ الإرسال…';
   form.elements.title.readOnly=form.elements.body.readOnly=true;
   try{
-    const reply=await cloud.push({op:'send',title,body,id:form.dataset.request});
-    if(reply.error?.status===404){
+    const reply=await cloud.push(chosen?{op:'send',title,body,id:form.dataset.request,to:chosen}:{op:'send',title,body,id:form.dataset.request});
+    if(reply.error?.status===404&&!chosen){
       if(!verifiedUser||(await verifyRole())?.id!==verifiedUser.id)throw Error('سجّل الدخول مجدداً.');
       cloudResult(await cloud.from('lamsa_notifications').insert({title,body}));
       sendResult='تم الحفظ داخل التطبيق فقط. خدمة الإشعارات غير منشورة. لم يتم الإرسال لأي جهاز.';
     }else{
       const response=cloudResult(reply);
-      sendResult='تم الحفظ. قبلت خدمة الإشعارات الإرسال إلى '+response.accepted+' من '+response.total+' جهاز.';
+      sendResult='تم الحفظ. قبلت خدمة الإشعارات الإرسال إلى '+response.accepted+' من '+response.total+' جهاز'+(chosen?' لـ '+chosen.length+' زبون مختار. الزبون اللي ما مفعّل الإشعارات يلگاه بصفحة الإشعارات.':'.');
     }
     await loadInbox().catch(()=>{sendResult+=' تعذّر تحديث القائمة.'});
     if(form.isConnected)render();

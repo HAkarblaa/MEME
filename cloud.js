@@ -149,11 +149,13 @@ async function renderCloudRoute(scroll=false){
     if(path==='operations')tasks.push(ensureAccounting());
     if(path==='manage-accounts')tasks.push(refreshAccountList());
     if(path==='audit')tasks.push(refreshAudit());
+    if(path==='visitors')tasks.push(refreshVisitStats());
+    if(path==='notifications')tasks.push(refreshAccountList());
   }else if(path==='favorites'||path==='saved-searches'){
     tasks.push(loadSyncedLists(path==='saved-searches'));
   }
   if(path==='notifications')tasks.push(loadInbox());
-  if(['orders','order'].includes(path))tasks.push(refreshCloudOrders());
+  if(['orders','order','customers'].includes(path))tasks.push(refreshCloudOrders());
   if(tasks.length){
     view.innerHTML='<section class="startup" role="status" aria-label="تحميل البيانات"><div></div><div></div></section>';
     try{await Promise.all(tasks)}
@@ -182,8 +184,10 @@ async function renderCloudRoute(scroll=false){
     const update=(target,text)=>{
       if(generation===routeGeneration && cloudReady && tile(target))tile(target).textContent=text;
     };
-    void refreshCloudOrders().then(()=>update('orders',orderSummary()))
+    void refreshCloudOrders().then(()=>{update('orders',orderSummary());update('customers',customerSummary())})
       .catch(()=>update('orders','فتح الطلبات'));
+    void refreshVisitStats().then(()=>update('visitors',visitSummary()))
+      .catch(()=>update('visitors','فتح الإحصائيات'));
     void refreshAccountList().then(()=>update('manage-accounts',accountSummary()))
       .catch(()=>update('manage-accounts','فتح الحسابات'));
   }

@@ -75,6 +75,28 @@ function customersPage(){
     (list.length?tabbedList('customers',[['loyal','الزبائن الدائمين'],['once','طلب مرة وحدة'],['cancelled','ملغي فقط']],list,kind,row)
       :'<p>ماكو زبائن بعد.</p>');
 }
+// Store visitors: one count per device per day, kept by the API (no personal data stored).
+let visitStats=null;
+async function refreshVisitStats(){
+  visitStats=cloudResult(await cloud.rpc('lamsa_visit_stats'));
+}
+function visitSummary(){
+  return visitStats?format.format(visitStats.today)+' اليوم · '+format.format(visitStats.week)+' بالأسبوع':'…';
+}
+function visitorsPage(){
+  if(!previewAsManager)return '';
+  const head='<a class="button secondary" href="#manage">‹ لوحة الإدارة</a><h1>زوار المتجر</h1>';
+  if(!visitStats)return head+'<p class="muted">جاري التحميل…</p>';
+  const days=visitStats.days||[];
+  const top=Math.max(1,...days.map(d=>d.count));
+  const label=day=>new Date(day+'T12:00:00Z').toLocaleDateString('ar-IQ-u-nu-latn',{weekday:'short',day:'numeric',month:'numeric',timeZone:'Asia/Baghdad'});
+  return head+'<div class="customer-totals">'+[['today','اليوم'],['yesterday','أمس'],['week','آخر 7 أيام'],['month','آخر 30 يوم']]
+    .map(([key,text])=>'<div class="panel"><b>'+format.format(visitStats[key]||0)+'</b><span>'+text+'</span></div>').join('')+'</div>'+
+    '<div class="panel"><h2>آخر 14 يوم</h2>'+days.map(d=>'<div class="visit-day"><span>'+escape(label(d.day))+'</span>'+
+    '<span class="visit-bar"><i style="width:'+Math.round(d.count/top*100)+'%"></i></span><b>'+format.format(d.count)+'</b></div>').join('')+'</div>'+
+    '<p class="muted">كل جهاز ينحسب مرة وحدة باليوم. مجموع الأسبوع والشهر هو مجموع زوار كل يوم. ما ننحفظ أي معلومة شخصية عن الزائر.'+
+    (visitStats.since?' العدّاد بدأ من '+escape(visitStats.since)+'.':'')+'</p>';
+}
 function orderSummary(){
   const pending=state.orders.filter(order=>!['delivered','cancelled'].includes(order.status)).length;
   return state.orders.filter(o=>o.status==='pending').length+' طلب جديد · '+pending+' قيد المتابعة';
@@ -97,6 +119,7 @@ function managementPage(param = '') {
     ['manage-accounts','إدارة الحسابات',accountsLoaded?accountSummary():'…'],
     ['orders','الطلبات',ordersLoaded?orderSummary():'…'],
     ['customers','الزبائن',ordersLoaded?customerSummary():'…'],
+    ['visitors','زوار المتجر',visitStats?visitSummary():'…'],
     ['operations','المحاسبة وإدارة المخازن','فواتير ومخزون وصندوق وأرباح'],
     ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],
     ['settings','إعدادات المتجر','الاسم والتواصل والتوصيل']
