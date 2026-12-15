@@ -730,7 +730,9 @@ const quickMenu = document.querySelector('#quick-menu');
 const menuSectionLinks = document.querySelector('#menu-section-links');
 const menuCategories = document.querySelector('#menu-categories');
 document.querySelector('#menu-manage').hidden = !previewAsManager;
-document.querySelector('#menu-role').textContent = previewAsManager ? 'مدير المتجر' : storePreviewTab ? 'معاينة كزائر' : 'زبون';
+// Visitors without an account are "زائر"; only a signed-in customer is "زبون".
+const menuRole = () => translate(previewAsManager ? 'مدير المتجر' : storePreviewTab ? 'معاينة كزائر' : state.profile ? 'زبون' : 'زائر');
+document.querySelector('#menu-role').textContent = menuRole();
 if (storePreviewTab) {
   // The admin's preview tab browses as a guest; say so on every page and offer the way back.
   const bar = document.createElement('div');
@@ -755,6 +757,7 @@ function showMenuSections(show) {
 menuCategories.addEventListener('click', () => showMenuSections(menuSectionLinks.hidden));
 menuToggle.addEventListener('click', () => {
   showMenuSections(false);
+  document.querySelector('#menu-role').textContent = menuRole();
   document.querySelector('#menu-name').textContent = previewAsManager
     ? translate(state.settings.name) : state.profile?.name || '';
   quickMenu.showModal();
