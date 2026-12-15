@@ -126,3 +126,84 @@ function haAnswer(raw,admin){
   }
   return {lines,links};
 }
+
+// Speech-to-text writes Iraqi prices as words ("ثلاث تالاف ونص"). The server only accepts
+// numbers that appear as digits in the request, so turn spoken numbers into digits first.
+const haNumberWords=(()=>{
+  const words={};
+  const set=(value,...names)=>{for(const name of names)words[name]=value};
+  set(1,'واحد','وحده','وحدة');set(2,'اثنين','اثنان','ثنين','اثنتين');
+  set(3,'ثلاث','ثلاثه','ثلاثة','تلاث','تلاثه','تلاثة');set(4,'اربع','اربعه','اربعة');
+  set(5,'خمس','خمسه','خمسة');set(6,'ست','سته','ستة');set(7,'سبع','سبعه','سبعة');
+  set(8,'ثمان','ثماني','ثمانيه','ثمانية','ثمن','ثمنيه','ثمنية','تمن','تمنيه','تمنية');
+  set(9,'تسع','تسعه','تسعة');set(10,'عشر','عشره','عشرة');
+  set(11,'احدعش','حدعش','احدى عشر');set(12,'اثنعش','ثنعش','اطنعش');set(13,'ثلثطعش','ثلطعش','تلطعش','ثلاثطعش','ثلثعش');
+  set(14,'اربعطعش','اربعتعش');set(15,'خمسطعش','خمستعش');set(16,'سطعش','ستطعش','ستعش');
+  set(17,'سبعطعش','سبعتعش');set(18,'ثمنطعش','ثمنتعش','تمنطعش');set(19,'تسعطعش','تسعتعش');
+  set(20,'عشرين','عشرون');set(30,'ثلاثين','تلاثين','ثلاثون');set(40,'اربعين','اربعون');
+  set(50,'خمسين','خمسون');set(60,'ستين','ستون');set(70,'سبعين','سبعون');
+  set(80,'ثمانين','ثمنين','تمانين','ثمانون');set(90,'تسعين','تسعون');
+  set(100,'مية','ميه','مئة','مئه','مائة','ماية');set(200,'ميتين','مئتين','مائتين','ميتان');
+  for(const [n,stems] of [[3,['ثلاث','ثلث','تلث']],[4,['اربع','ربع']],[5,['خمس']],[6,['ست']],[7,['سبع']],[8,['ثمان','ثمن','تمن']],[9,['تسع']]])
+    for(const stem of stems)set(n*100,stem+'مية',stem+'ميه',stem+'مئة',stem+'مئه',stem+'مائة');
+  return words;
+})();
+function haNumbersToDigits(raw){
+  const parts=String(raw??'').replace(/[٠-٩۰-۹]/g,c=>String(c.codePointAt(0)%16)).replace(/(\d)[٬,](?=\d{3}(?!\d))/g,'$1')
+    .replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').split(/(\s+)/);
+  const out=[];
+  let run=null;
+  const finish=()=>{
+    if(!run)return;
+    out.splice(run.start,run.end-run.start,String(Math.round(run.total+run.group)));
+    run=null;
+  };
+  for(const part of parts){
+    if(!part)continue;
+    if(/^\s+$/.test(part)){out.push(part);continue}
+    const [,lead,core,trail]=/^([«"'(]*)(.*?)([»"'),.،؛:!؟?]*)$/.exec(part);
+    let word=core.replace(/ة/g,'ه');
+    if(run&&word==='و'){out.push(part);continue}
+    if(run&&word.length>1&&word.startsWith('و'))word=word.slice(1);
+    // "بخمس تالاف", "بألفين": a price said with the preposition attached.
+    if(word.length>2&&word.startsWith('ب')&&(haNumberWords[word.slice(1)]||/^(?:الف|الفين|\d+)$/.test(word.slice(1))))word=word.slice(1);
+    const digits=/^\d+$/.test(word)?Number(word):null;
+    const value=digits??haNumberWords[word];
+    const thousands=/^(?:الف|الاف|الفات|تالاف|لاف)$/.test(word)&&(run||word==='الف');
+    const million=/^(?:مليون|ملايين)$/.test(word);
+    const fraction=run&&run.last>=100&&(word==='نص'||word==='نصف'?0.5:word==='ربع'?0.25:0);
+    if(value==null&&word!=='الفين'&&!thousands&&!million&&!fraction){finish();out.push(part);continue}
+    if(digits!=null&&run)finish();
+    if(lead)out.push(lead);
+    if(!run)run={start:out.length,end:0,total:0,group:0,last:0};
+    if(fraction)run.group+=(run.last>=1000?1000:100)*fraction;
+    else if(word==='الفين'){run.total+=(run.group||0)+2000;run.group=0;run.last=1000}
+    else if(thousands||million){const scale=million?1000000:1000;run.total+=(run.group||1)*scale;run.group=0;run.last=scale}
+    else{run.group+=value;run.last=value}
+    out.push(core);
+    run.end=out.length;
+    if(trail){finish();out.push(trail)}
+  }
+  finish();
+  return out.join('');
+}
+
+// Read price, purchase cost and quantity from the request itself, so the draft still fills
+// when the AI service leaves a number out or does not answer.
+function haLocalDraft(raw){
+  const text=haText(haNumbersToDigits(raw)).replace(/ة/g,'ه');
+  const take=(pattern,source)=>{const m=pattern.exec(source);return m?Number(m[1]):undefined};
+  const costPattern=/(?:كلفه(?:\s*ال)?\s*شراء|سعر\s*ال?شراء|سعر\s*ال?كلفه|راس\s*ال?مال|ال?كلفه|ال?شراء|اشتريت(?:ه|ها)?)\s*(?:ب|=|:|هي|هو)?\s*(\d+)/;
+  const draft={};
+  const cost=take(costPattern,text);
+  const rest=text.replace(costPattern,' ');
+  const price=take(/(?:سعر\s*ال?بيع|ال?سعر|ال?بيع|نبيع(?:ه|ها)?|يتباع|بيعه|بيعها)\s*(?:ب|=|:|هي|هو)?\s*(\d+)/,rest);
+  const stock=take(/(?:ال?كميه|ال?عدد|عدد(?:ه|ها)|ال?قطع)\s*(?:=|:|هي|هو)?\s*(\d+)/,rest)??take(/(\d+)\s*(?:قطعه|قطع|حبه|حبات|علبه|علب)(?![\u0600-\u06ff])/,rest);
+  if(Number.isSafeInteger(cost))draft.purchaseCost=cost;
+  if(Number.isSafeInteger(price)&&price>0)draft.price=price;
+  if(Number.isSafeInteger(stock))draft.stock=stock;
+  const name=text.replace(/^(?:رجاء\s*)?(?:اضف|اضيف|ضيف|اضافه|زيد|سجل|حط|نزل|ارفع|سوي|انشئ)\s*(?:لي\s*)?(?:منتج(?:\s*جديد)?)?\s*/,'')
+    .split(/[،,.]|\s(?:كلفه|سعر|ال?بيع|ال?شراء|ال?كميه|ال?عدد|راس\s*ال?مال|اشتريت|نبيع)/)[0].trim();
+  if(name&&name.length>=2&&name.length<=80&&!/^\d+$/.test(name))draft.name=name;
+  return draft;
+}

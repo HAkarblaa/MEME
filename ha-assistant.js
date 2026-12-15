@@ -141,6 +141,17 @@ const haApprovedPhoto = new WeakMap();
     finally { recordButton.disabled = false; }
   };
 
+  // Server and provider errors arrive in English or as a bare "تعذر". Say what happened instead.
+  function explain(message='', status=0) {
+    if (/Missing server configuration|HTTPS/.test(message)) return 'خدمة الذكاء مو مفعّلة على السيرفر. لازم تنضاف إعداداتها هناك.';
+    if (/HTTP 429/.test(message) || status === 429) return 'خدمة الذكاء مشغولة هسه. حاول بعد دقيقة.';
+    if (/HTTP 40[13]\b/.test(message)) return 'مفتاح خدمة الذكاء على السيرفر مو صحيح أو خلص رصيده.';
+    if (/audio\/transcriptions/.test(message)) return 'ما گدرت أحوّل الصوت لنص. سجّل مرة ثانية بصوت أوضح أو اكتب الطلب.';
+    if (/Invalid AI JSON|HTTP 5\d\d|تعذر إكمال العملية/.test(message) || status >= 500) return 'خدمة الذكاء ما ردّت هالمرة. حاول مرة ثانية.';
+    if (status === 404) return 'خدمة المساعد مو موجودة على السيرفر.';
+    return message || 'تعذّر تنفيذ الطلب.';
+  }
+
   async function call(body) {
     const session = cloudResult(await cloud.auth.getSession()).session;
     if (!session) throw new Error('سجّل الدخول حتى تستخدم HA مساعد.');
@@ -148,11 +159,23 @@ const haApprovedPhoto = new WeakMap();
       method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
       signal:AbortSignal.timeout(55000),body:JSON.stringify(body)
     });
-    let response=await request('/api/meme/assistant');
-    if(response.status===404 && body.mode==='draft'&&!body.photo)response=await request('/api/assistant');
-    const payload=await response.json().catch(()=>({}));
-    if(!response.ok)throw Error(payload.error||'POST /api/meme/assistant HTTP '+response.status);
-    return payload;
+    for (let attempt = 0; ; attempt++) {
+      let response;
+      try {
+        response=await request('/api/meme/assistant');
+        if(response.status===404 && body.mode==='draft'&&!body.photo)response=await request('/api/assistant');
+      } catch (error) {
+        if (error.name === 'TimeoutError' || error.name === 'AbortError')
+          throw Error('الطلب طوّل هواية. جرّب تسجيل أقصر أو صورة ثانية.');
+        if (attempt) throw Error('ما گدرت أوصل للسيرفر. تأكد من النت وحاول مرة ثانية.');
+        continue;
+      }
+      const payload=await response.json().catch(()=>({}));
+      if(response.ok)return payload;
+      // A busy or failing provider often succeeds on a second try.
+      if(!attempt && (response.status===429 || response.status>=500)){await new Promise(r=>setTimeout(r,1500));continue}
+      throw Error(explain(payload.error, response.status));
+    }
   }
 
   function paragraph(value) {
@@ -182,9 +205,9 @@ const haApprovedPhoto = new WeakMap();
     }
     const draftId='custom-'+crypto.randomUUID();
     for (const [field, label, min, max] of [
-      ['brand','العلامة التجارية'],['description','الوصف'],['size','الحجم'],['usage','طريقة الاستخدام'],
       ['name','اسم المنتج'], ['price','سعر البيع',1,1000000000],
       ['purchaseCost','كلفة الشراء',0,1000000000], ['stock','الكمية',0,1000000],
+      ['brand','العلامة التجارية'],['size','الحجم'],['description','الوصف'],['usage','طريقة الاستخدام'],
     ]) {
       const wrapper = document.createElement('label');
       const input = document.createElement('input');
@@ -201,15 +224,15 @@ const haApprovedPhoto = new WeakMap();
       if(!input.value && form?.elements[field])input.value=form.elements[field].value;
       wrapper.append(input);
       results.append(wrapper);
-    }
-    if(form?.elements.category){
-      const label=document.createElement('label');
-      label.textContent='القسم';
-      const category=form.elements.category.cloneNode(true);
-      category.value=form.elements.category.value;
-      category.dataset.haField='category';
-      label.append(category);
-      results.append(label);
+      if(field==='stock' && form?.elements.category){
+        const label=document.createElement('label');
+        label.textContent='القسم';
+        const category=form.elements.category.cloneNode(true);
+        category.value=form.elements.category.value;
+        category.dataset.haField='category';
+        label.append(category);
+        results.append(label);
+      }
     }
     const apply = document.createElement('button');
     apply.type = 'button';
@@ -272,12 +295,16 @@ const haApprovedPhoto = new WeakMap();
         if(!verifiedUser||(await verifyRole())?.id!==verifiedUser.id)throw Error('سجّل الدخول مجدداً.');
       }
       const audio=voice?await encode(voice):undefined;
-      let intent=query,transcript='';
-      if(audio&&!file&&!form?.isConnected){
-        transcript=(await call({mode:'transcribe',voice:audio})).transcript;
-        intent=(query+' '+transcript).trim();
+      let intent=haNumbersToDigits(query),transcript='';
+      if(audio){
+        // Transcribe first so spoken prices ("ثلاث تالاف ونص") reach the draft as digits.
+        status.textContent='جاري تحويل الصوت لنص…';
+        transcript=haNumbersToDigits((await call({mode:'transcribe',voice:audio})).transcript||'');
+        if(!transcript.trim())throw Error('ما اتضح الصوت. سجّل مرة ثانية أو اكتب الطلب.');
+        intent=(intent+' '+transcript).trim();
+        status.textContent=form?.isConnected?'جاري تجهيز معاينة المنتج…':'جاري تجهيز الجواب…';
       }
-      const create=manager&&(form?.isConnected||file||/اضف منتج|اضيف منتج|ضيف منتج|سوي منتج|انشئ منتج|منتج جديد|سعر البيع|كلفة الشراء|new product|add (?:a )?product|create (?:a )?product/.test(haText(intent)));
+      const create=manager&&(form?.isConnected||file||/(?:اضف|اضيف|ضيف|اضافه|اضافة|زيد|سجل|حط|نزل|ارفع|سوي|انشئ)\s*(?:لي\s*)?منتج|منتج جديد|سعر البيع|كلف[هة] الشراء|سعر الشراء|new product|add (?:a )?product|create (?:a )?product/.test(haText(intent)));
       sourcePhoto=picture=null;
       if(file)sourcePhoto=await readCatalogImage(file);
       const photo=sourcePhoto?await encode(await (await fetch(sourcePhoto)).blob()):undefined;
@@ -288,16 +315,18 @@ const haApprovedPhoto = new WeakMap();
         if(file)picture=await readCatalogImage(file,true).catch(()=>sourcePhoto);
         let problem='';
         try {
-          draft=await call({mode:'draft',query:intent,voice:transcript?undefined:audio,photo});
-          if(transcript)draft.transcript=transcript;
+          draft=await call({mode:'draft',query:intent,photo});
         }catch(error){draft={};problem=error.message+' · '}
+        if(transcript)draft.transcript=transcript;
+        // Numbers and the name said in the request fill whatever the AI left empty.
+        for(const [key,value] of Object.entries(haLocalDraft(intent)))if(draft[key]==null||draft[key]==='')draft[key]=value;
         showDraft();
         const missing=[...results.querySelectorAll('[data-ha-field]')].filter(input=>
           !input.value.trim()&&(form.elements.namedItem(input.dataset.haField)?.required || (input.dataset.haField==='category'&&form.dataset.content==='products'&&!form.dataset.index&&!form.elements.newCategoryName?.value)));
         status.textContent=problem+(missing.length?'أكمل الحقول المطلوبة: '+missing.map(el=>el.parentElement.firstChild.textContent).join('، '):'راجع المعاينة قبل الاعتماد.');
       }else{
         if(photo){
-          const match=await call({mode:'search',query:intent,voice:audio,photo});
+          const match=await call({mode:'search',query:intent,photo});
           intent=[intent,match.transcript,match.searchTerms].filter(Boolean).join(' ');
         }
         if(!intent)throw Error('لم أتعرف على المنتج.');
