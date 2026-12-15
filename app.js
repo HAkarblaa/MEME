@@ -349,10 +349,21 @@ function profile() {
     '</textarea></label><button>حفظ</button></form>';
 }
 function orderContent(id) {
-  if (!id) return (previewAsManager ? '<a class="button secondary" href="#manage">‹ لوحة الإدارة</a>' : '') + '<h1>' + orderLabel + '</h1>' + (state.orders.length ? state.orders.map(order =>
-    '<a class="panel row order-list-row" href="#order/' + escape(order.id) + '"><span>طلب <bdi>#' + escape(order.id) +
-    '</bdi></span><span>' + money(order.total) + '</span><span class="status">' +
-    orderStatuses[order.status || 'confirmed'] + '</span></a>').join('') : '<p>ماكو طلبات حالياً.</p>');
+  if (!id) {
+    // One section per status, in workflow order; finished orders start folded.
+    const statusOf = order => orderStatuses[order.status] ? order.status : 'confirmed';
+    const row = order => '<a class="panel row order-list-row" href="#order/' + escape(order.id) + '"><span>طلب <bdi>#' + escape(order.id) +
+      '</bdi></span><span>' + money(order.total) + '</span><span class="status">' +
+      orderStatuses[statusOf(order)] + '</span></a>';
+    const sections = Object.entries(orderStatuses).map(([value,label]) => {
+      const list = state.orders.filter(order => statusOf(order) === value);
+      return list.length ? '<details class="order-section" data-status="' + value + '"' +
+        (['delivered','cancelled'].includes(value) ? '' : ' open') + '><summary><h2>' + label +
+        '</h2><span class="order-count">' + format.format(list.length) + '</span></summary>' + list.map(row).join('') + '</details>' : '';
+    }).join('');
+    return (previewAsManager ? '<a class="button secondary" href="#manage">‹ لوحة الإدارة</a>' : '') + '<h1>' + orderLabel + '</h1>' +
+      (state.orders.length ? sections : '<p>ماكو طلبات حالياً.</p>');
+  }
   const order = state.orders.find(item => String(item.id) === String(id));
   if (!order) return '<h1>الطلب غير موجود</h1>';
   const status = order.status || 'confirmed';

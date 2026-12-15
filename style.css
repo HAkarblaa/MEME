@@ -16,7 +16,7 @@
 #menu-categories{display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px}
 #menu-categories:hover:hover{background:var(--pink);color:var(--rose)}
 #quick-menu a{min-height:44px}
-.order-list-row{flex-wrap:wrap}
+.order-list-row{flex-wrap:wrap}.order-section{margin:0 0 14px}.order-section>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:6px 2px;border-bottom:2px solid var(--line)}.order-section>summary::-webkit-details-marker{display:none}.order-section>summary h2{margin:0;font-size:19px}.order-section>summary::after{content:"‹";margin-inline-start:auto;color:var(--rose);font-size:20px;transform:rotate(-90deg);transition:transform .2s}.order-section[open]>summary::after{transform:rotate(90deg)}.order-count{background:var(--pink);color:var(--rose);border-radius:20px;padding:1px 10px;font-weight:bold;font-size:14px}.order-section[data-status=pending]>summary h2{color:var(--rose)}
 #store-brand{overflow-wrap:anywhere}
 
 .admin-heading{flex-wrap:wrap}.admin-heading h1{margin-bottom:0}
