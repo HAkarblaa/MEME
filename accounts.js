@@ -83,7 +83,7 @@ async function refreshAccountList() {
 function accountManagement() {
   if (!previewAsManager) return '';
   return '<h1>إدارة الحسابات</h1><a class="button secondary" href="#manage">لوحة الإدارة</a>' +
-    (reviewAccounts.length ? reviewAccounts.filter(({account})=>route().path!=='manage-accounts' || !route().param || String(account.user_id)===route().param).map(({account:a,is_admin:admin}) => {
+    (reviewAccounts.length ? accountList(reviewAccounts.filter(({account})=>route().path!=='manage-accounts' || !route().param || String(account.user_id)===route().param), ({account:a,is_admin:admin}) => {
       const controls = admin ? '' : '<form data-review-account="' + escape(a.user_id) + '">' +
         '<label>القرار<select name="decision" required><option value="">اختار القرار</option>' +
         ['approved','rejected','suspended'].filter(s => s !== a.status).map(s => '<option value="' + s + '">' + accountLabels[s] + '</option>').join('') +
@@ -94,7 +94,14 @@ function accountManagement() {
         (admin ? 'أدمن' : 'زبون') + ' · ' + accountLabels[a.status] + '</p>' +
         (a.reason ? '<p>' + escape(a.reason) + '</p>' : '') +
         (a.status === 'pending' || !controls ? controls : '<details><summary>تغيير حالة الحساب</summary>' + controls + '</details>') + '</article>';
-    }).join('') : '<p>ماكو حسابات للعرض.</p>');
+    }) : '<p>ماكو حسابات للعرض.</p>');
+}
+// A single linked account (#manage-accounts/<id>) is shown without the filter bar.
+function accountList(rows, row) {
+  if (route().param) return rows.map(row).join('');
+  const groups = [['pending',accountLabels.pending],['approved',accountLabels.approved],['rejected',accountLabels.rejected],
+    ['suspended',accountLabels.suspended],['admin','الأدمن']];
+  return tabbedList('accounts',groups,rows,({account,is_admin}) => is_admin ? 'admin' : (accountLabels[account.status] ? account.status : 'pending'),row);
 }
 
 document.addEventListener('click',event => {

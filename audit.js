@@ -15,12 +15,14 @@ function auditPage() {
   if (!previewAsManager) return '';
   const names = {catalog:'الكتالوج',accounting:'المحاسبة',settings:'الإعدادات',lamsa_accounts:'الحسابات',orders:'الطلبات',lamsa_reports:'البلاغات'};
   return '<h1>سجل الإدارة والبلاغات</h1><h2>البلاغات</h2>' +
-    (productReports.map(report => '<article class="panel"><strong>' +
+    (productReports.length ? tabbedList('reports',[['open','بانتظار المراجعة'],['reviewed','تمت المراجعة']],productReports,
+      report => report.reviewed ? 'reviewed' : 'open',report => '<article class="panel"><strong>' +
       escape(products.find(p => p.id === report.product_id)?.name || report.product_id) + '</strong><p>' + escape(report.reason) + '</p>' +
-      (report.reviewed ? '<p>تمت المراجعة</p>' : '<button data-review-report="' + report.id + '">تمت المراجعة</button>') + '</article>').join('') || '<p>ماكو بلاغات.</p>') +
-    '<h2>السجل</h2>' + (auditRows.map(row => '<div class="panel"><strong>' + escape(names[row.area] || row.area) + '</strong> · ' +
+      (report.reviewed ? '<p>تمت المراجعة</p>' : '<button data-review-report="' + report.id + '">تمت المراجعة</button>') + '</article>') : '<p>ماكو بلاغات.</p>') +
+    '<h2>السجل</h2>' + (auditRows.length ? tabbedList('audit',Object.entries(names).filter(([area]) => auditRows.some(row => row.area === area))
+      .concat([...new Set(auditRows.map(row => row.area))].filter(area => !names[area]).map(area => [area,area])),auditRows,row => row.area,row => '<div class="panel"><strong>' + escape(names[row.area] || row.area) + '</strong> · ' +
       escape(names[row.target] || row.target) + ' · ' + escape(accountLabels[row.action] || ({updated:'تعديل',reviewed:'مراجعة'})[row.action] || orderStatuses[row.action] || row.action) +
-      '<p>' + escape(row.actor || 'النظام') + ' · ' + escape(new Date(row.created_at).toLocaleString('en-GB',{timeZone:'Asia/Baghdad'})) + '</p></div>').join('') || '<p>ماكو عمليات مسجّلة.</p>');
+      '<p>' + escape(row.actor || 'النظام') + ' · ' + escape(new Date(row.created_at).toLocaleString('en-GB',{timeZone:'Asia/Baghdad'})) + '</p></div>') : '<p>ماكو عمليات مسجّلة.</p>');
 }
 
 function productReportPage(id) {

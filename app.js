@@ -348,21 +348,36 @@ function profile() {
     '<label>العنوان المفضل<textarea name="address" maxlength="200">' + escape(state.profile?.address || '') +
     '</textarea></label><button>حفظ</button></form>';
 }
+// Horizontal filter bar for admin lists: one tab per group that has items, plus "الكل".
+// The chosen tab is remembered per list until the page reloads.
+const listTabs = {};
+function tabbedList(key, groups, items, groupOf, row, empty = '<p>ماكو عناصر بهذا القسم.</p>') {
+  const counts = {};
+  for (const item of items) counts[groupOf(item)] = (counts[groupOf(item)] || 0) + 1;
+  const tabs = groups.filter(([value]) => counts[value]);
+  if (!tabs.some(([value]) => value === listTabs[key]) && listTabs[key] !== 'all') listTabs[key] = tabs[0]?.[0] || 'all';
+  const active = listTabs[key];
+  const tab = (value,label,count) => '<button type="button" role="tab" class="list-tab" aria-selected="' + (value === active) +
+    '" data-list-tab="' + escape(key) + '" data-value="' + escape(value) + '">' + escape(label) +
+    ' <span class="tab-count">' + format.format(count) + '</span></button>';
+  const shown = active === 'all' ? items : items.filter(item => groupOf(item) === active);
+  return '<div class="list-tabs" role="tablist">' + tabs.map(([value,label]) => tab(value,label,counts[value])).join('') +
+    (tabs.length > 1 ? tab('all','الكل',items.length) : '') + '</div>' + (shown.map(row).join('') || empty);
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-list-tab]');
+  if (!button) return;
+  listTabs[button.dataset.listTab] = button.dataset.value;
+  render();
+});
 function orderContent(id) {
   if (!id) {
-    // One section per status, in workflow order; finished orders start folded.
     const statusOf = order => orderStatuses[order.status] ? order.status : 'confirmed';
     const row = order => '<a class="panel row order-list-row" href="#order/' + escape(order.id) + '"><span>طلب <bdi>#' + escape(order.id) +
       '</bdi></span><span>' + money(order.total) + '</span><span class="status">' +
       orderStatuses[statusOf(order)] + '</span></a>';
-    const sections = Object.entries(orderStatuses).map(([value,label]) => {
-      const list = state.orders.filter(order => statusOf(order) === value);
-      return list.length ? '<details class="order-section" data-status="' + value + '"' +
-        (['delivered','cancelled'].includes(value) ? '' : ' open') + '><summary><h2>' + label +
-        '</h2><span class="order-count">' + format.format(list.length) + '</span></summary>' + list.map(row).join('') + '</details>' : '';
-    }).join('');
     return (previewAsManager ? '<a class="button secondary" href="#manage">‹ لوحة الإدارة</a>' : '') + '<h1>' + orderLabel + '</h1>' +
-      (state.orders.length ? sections : '<p>ماكو طلبات حالياً.</p>');
+      (state.orders.length ? tabbedList('orders',Object.entries(orderStatuses),state.orders,statusOf,row) : '<p>ماكو طلبات حالياً.</p>');
   }
   const order = state.orders.find(item => String(item.id) === String(id));
   if (!order) return '<h1>الطلب غير موجود</h1>';
