@@ -107,11 +107,13 @@ function accountSummary(){
 function managementPage(param = '') {
   if (!previewAsManager) return '<h1>لوحة الإدارة</h1><a href="#home">الرئيسية</a>';
   const [kind, edit] = param.split(':');
+  if (kind === 'organize') return autoOrganizePage();
   if (Object.hasOwn(managementLabels,kind)) return catalogManagement(kind,edit);
   const low = products.filter(p => !p.deleted && productAlerts(p).includes('low')).length;
   const expiry = products.filter(p => !p.deleted && productAlerts(p).includes('expiry')).length;
   const tiles = [
     ['manage/categories','الأقسام',categories.length + ' قسم'],
+    ['manage/organize','ترتيب تلقائي','اقتراح قسم وماركة لكل منتج'],
     ['manage/products','المنتجات',products.filter(p => !p.deleted).length + ' منتج'],
     ['manage/banners','أشرطة الإعلانات',banners.length + ' إعلان'],
     ['audit','سجل الإدارة والبلاغات','مراجعة القرارات والتعديلات'],
