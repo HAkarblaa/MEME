@@ -1,9 +1,31 @@
-// Messages between signed-in customers and the admin (server/chat.cjs).
+// Messages between customers (signed in or visitors without an account) and the admin (server/chat.cjs).
+// A visitor is identified by a random key kept on this device; it is created on their first message.
 // #messages: the customer's own conversation, or the admin's list of conversations.
 // #messages/<customer id>: one conversation, for the admin.
 let chatTimer = null;
 let chatGeneration = 0;
 let chatRecorder = null;
+let chatThreads = [];
+const chatGuestKey = 'meme-chat-guest';
+function chatGuest(create = false) {
+  if (previewAsManager || state.profile) return '';
+  try {
+    let key = localStorage.getItem(chatGuestKey) || '';
+    if (!/^g-[a-f0-9]{32}$/.test(key) && create) {
+      key = 'g-' + [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(chatGuestKey, key);
+    }
+    return /^g-[a-f0-9]{32}$/.test(key) ? key : '';
+  } catch { return ''; }
+}
+// Who is asking: a visitor adds their device key to every request.
+function chatAsk(data) {
+  const guest = chatGuest(data.op === 'send');
+  return cloud.chat(guest ? {...data, guest} : data);
+}
+async function chatEndpoint() {
+  try { return (await (await memeRegistration())?.pushManager.getSubscription())?.endpoint || ''; } catch { return ''; }
+}
 const chatMediaUrl = url => {
   // Only files served by the store's own chat storage are shown.
   try { const u = new URL(url); return u.origin === new URL(cloud.apiOrigin).origin && u.pathname.startsWith('/api/meme/chat-files/') ? u.href : ''; }
@@ -11,10 +33,6 @@ const chatMediaUrl = url => {
 };
 
 function messagesPage(param = '') {
-  if (!previewAsManager && !state.profile) {
-    return '<section class="narrow"><h1>راسلنا</h1><div class="panel"><p>سجّل الدخول بحسابك حتى تراسل المتجر.</p>' +
-      '<a class="button" href="#login">تسجيل الدخول</a> <a class="button secondary" href="#signup">إنشاء حساب</a></div></section>';
-  }
   return '<section class="narrow chat-page" data-chat="' + escape(param) + '"><p class="muted">جاري تحميل الرسائل…</p></section>';
 }
 
@@ -25,6 +43,8 @@ function stopMessages() {
 }
 
 function chatCustomer(id) {
+  const thread = chatThreads.find(t => t.customer === id);
+  if (/^g-/.test(id)) return {name: thread?.guestName || 'زائر', phone: thread?.guestPhone || '', guest: true};
   const account = reviewAccounts.find(({account}) => String(account.user_id) === String(id))?.account;
   return account ? {name: account.full_name || account.username || 'زبون', phone: account.phone || ''} : {name: 'زبون', phone: ''};
 }
@@ -53,12 +73,15 @@ function chatBubbles(list) {
   }).join('') + '</div>';
 }
 
-function chatForm(customer = '') {
+function chatForm(customer = '', askContact = false) {
+  const contact = askContact ? '<p class="muted">اكتب اسمك ورقمك حتى نگدر نرد عليك. ما يحتاج حساب.</p>' +
+    '<label>الاسم<input name="name" maxlength="60" autocomplete="name" required></label>' +
+    '<label>رقم الموبايل<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required></label>' : '';
   const productPicker = previewAsManager ? '<label class="chat-product-pick">إرسال منتج<select data-chat-product><option value="">اختار منتج…</option>' +
     products.filter(p => !p.deleted && productVisible(p)).map(p => '<option value="' + escape(p.id) + '">' + escape(productName(p)) + ' · ' +
       format.format(p.price) + '</option>').join('') + '</select></label>' : '';
   return '<form id="chat-send" class="panel chat-form"' + (customer ? ' data-customer="' + escape(customer) + '"' : '') + '>' +
-    '<label>رسالتك<textarea name="body" rows="3" maxlength="1000"></textarea></label>' +
+    contact + '<label>رسالتك<textarea name="body" rows="3" maxlength="1000"></textarea></label>' +
     '<div class="chips chat-tools">' +
     '<label class="button secondary">صورة<input type="file" accept="image/jpeg,image/png,image/webp" data-chat-file="image" hidden></label>' +
     '<button type="button" class="secondary" data-chat-record>رسالة صوتية</button>' +
@@ -74,15 +97,25 @@ async function sendChatFile(form, blob) {
   status.textContent = 'جاري الإرسال…';
   form.querySelectorAll('button,input,select').forEach(el => el.disabled = true);
   try {
-    const up = cloudResult(await cloud.chatFile(blob));
+    if (form.elements.name && !form.reportValidity()) throw Error('اكتب اسمك ورقمك أول.');
+    const up = cloudResult(await cloud.chatFile(blob, chatGuest(true)));
     const body = form.elements.body.value.trim();
-    cloudResult(await cloud.chat({op: 'send', file: up.file, body, ...(customer ? {customer} : {})}));
+    cloudResult(await chatAsk({op: 'send', file: up.file, body, ...(await chatContact(form)), ...(customer ? {customer} : {})}));
     form.elements.body.value = '';
     status.textContent = '';
     await loadMessages(customer || '');
   } catch (error) {
     status.textContent = error.message || 'تعذّر إرسال الملف.';
   } finally { form.querySelectorAll('button,input,select').forEach(el => el.disabled = false); }
+}
+
+// A visitor's name and phone go with their first message; their device can then get replies.
+async function chatContact(form) {
+  if (!chatGuest(true)) return {};
+  const out = {endpoint: await chatEndpoint()};
+  if (form.elements.name) { out.name = form.elements.name.value.trim(); out.phone = form.elements.phone.value.trim(); }
+  if (!out.endpoint) delete out.endpoint;
+  return out;
 }
 
 document.addEventListener('change', async event => {
@@ -148,19 +181,21 @@ async function loadMessages(param = '') {
   stopMessages();
   const generation = chatGeneration;
   const box = () => generation === chatGeneration ? view.querySelector('[data-chat]') : null;
-  if (!box() || !cloudReady || !verifiedUser) return;
+  // Visitors without an account can chat too, so only the store must be ready.
+  if (!box() || !cloudReady || (previewAsManager && !verifiedUser)) return;
   async function draw(first) {
     try {
       if (previewAsManager && !param) {
         if (!accountsLoaded) await refreshAccountList().catch(() => {});
         const rows = cloudResult(await cloud.chat({op: 'threads'}));
+        chatThreads = rows;
         if (!box()) return;
         box().innerHTML = '<a class="button secondary" href="#manage">‹ لوحة الإدارة</a><h1>الرسائل</h1>' +
           (rows.length ? '<p class="muted">' + rows.length + ' زبون راسلوا المتجر. الأحدث فوق.</p>' : '') + (rows.length
           ? '<div class="panel chat-list">' + rows.map(t => {
               const who = chatCustomer(t.customer);
               return '<a class="line row chat-row" href="#messages/' + encodeURIComponent(t.customer) + '"><span><strong>' + escape(who.name) +
-                '</strong>' + (t.unread ? ' <b class="chat-unread">' + t.unread + ' جديدة</b>' : '') +
+                '</strong>' + (who.guest ? ' <span class="status">زائر</span>' : '') + (t.unread ? ' <b class="chat-unread">' + t.unread + ' جديدة</b>' : '') +
                 (who.phone ? '<br><small dir="ltr">' + escape(who.phone) + '</small>' : '') +
                 '<br><small>' + escape(t.body || '') + '</small></span><small>آخر رسالة ' + chatTime(t.createdAt) +
                 '<br>' + (t.total || 0) + ' رسالة · من ' + chatTime(t.firstAt) + '</small></a>';
@@ -170,17 +205,25 @@ async function loadMessages(param = '') {
       }
       const customer = previewAsManager ? param : '';
       if (previewAsManager && !accountsLoaded) await refreshAccountList().catch(() => {});
-      const list = cloudResult(await cloud.chat(customer ? {op: 'thread', customer} : {op: 'thread'}));
+      if (previewAsManager && !chatThreads.some(t => t.customer === customer)) chatThreads = cloudResult(await cloud.chat({op: 'threads'}));
+      const guest = chatGuest();
+      const list = guest || previewAsManager || state.profile
+        ? cloudResult(await (customer ? cloud.chat({op: 'thread', customer}) : chatAsk({op: 'thread'}))) : [];
+      const askContact = !previewAsManager && !state.profile && !(guest && cloudResult(await chatAsk({op: 'profile'})));
       if (!box()) return;
       const draft = box().querySelector('textarea')?.value || '';
       const who = customer ? chatCustomer(customer) : null;
-      const blocked = !previewAsManager && accountReview?.status !== 'approved';
+      const blocked = !previewAsManager && state.profile && accountReview?.status !== 'approved';
+      const pushHint = !previewAsManager && list.length && !(await chatEndpoint())
+        ? '<p class="panel">حتى يوصلك ردّنا كإشعار، <button type="button" data-push="add">فعّل الإشعارات</button> <span id="push-status" role="status"></span></p>' : '';
+      if (!box()) return;
       box().innerHTML = (customer
           ? '<a class="button secondary" href="#messages">‹ الرسائل</a><h1>' + escape(who.name) + '</h1>' +
+            (who.guest ? '<p><span class="status">زائر بدون حساب</span></p>' : '') +
             (who.phone ? '<p><a href="tel:' + escape(who.phone) + '">' + escape(who.phone) + '</a></p>' : '')
-          : '<a class="button secondary" href="#account">‹ حسابي</a><h1>راسلنا</h1>') +
-        chatBubbles(list) +
-        (blocked ? '<p class="panel">تگدر تراسلنا بعد الموافقة على حسابك.</p>' : chatForm(customer));
+          : '<h1>راسلنا</h1>') +
+        chatBubbles(list) + pushHint +
+        (blocked ? '<p class="panel">تگدر تراسلنا بعد الموافقة على حسابك.</p>' : chatForm(customer, askContact));
       const area = box().querySelector('textarea');
       if (area) area.value = draft;
       if (first) box().querySelector('.chat-thread')?.lastElementChild?.scrollIntoView({block: 'nearest'});
@@ -206,11 +249,39 @@ document.addEventListener('submit', async event => {
   status.textContent = 'جاري الإرسال…';
   try {
     const customer = form.dataset.customer;
-    cloudResult(await cloud.chat(customer ? {op: 'send', body, customer} : {op: 'send', body}));
+    cloudResult(await (customer ? cloud.chat({op: 'send', body, customer}) : chatAsk({op: 'send', body, ...(await chatContact(form))})));
     form.elements.body.value = '';
+    void refreshChatUnread();
     status.textContent = '';
     await loadMessages(customer || '');
   } catch (error) {
     status.textContent = error.message || 'تعذّر إرسال الرسالة.';
   } finally { button.disabled = false; }
 });
+
+// Header icon next to the notifications bell, for visitors, customers and the admin.
+function chatIcon() {
+  let link = document.querySelector('#messages-link');
+  if (!link) {
+    link = document.createElement('a');
+    link.id = 'messages-link';
+    link.className = 'button secondary';
+    link.href = '#messages';
+    link.setAttribute('aria-label', 'الرسائل');
+    link.innerHTML = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.2-4.4A8 8 0 1 1 21 12Z"/></svg><b id="messages-count"></b>';
+    const actions = document.querySelector('.header-actions');
+    actions?.insertBefore(link, document.querySelector('#menu-toggle'));
+  }
+  return link;
+}
+async function refreshChatUnread() {
+  const badge = chatIcon().querySelector('#messages-count');
+  if (!cloudReady || (!verifiedUser && !chatGuest()) || !cloud.chat) { badge.textContent = ''; return; }
+  try {
+    const {count} = cloudResult(await chatAsk({op: 'unread'}));
+    badge.textContent = count && route().path !== 'messages' ? format.format(count) : '';
+  } catch { badge.textContent = ''; }
+}
+chatIcon();
+setInterval(() => { if (!document.hidden) void refreshChatUnread(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshChatUnread(); });

@@ -481,6 +481,7 @@ function render(scroll = false) {
   document.title = (previewAsManager ? translate('لوحة الإدارة') + ' | ' : '') + translate(state.settings.name);
   updateAdminPreviewBar(path);
   if (path === 'messages') void loadMessages(param || ''); else stopMessages();
+  void refreshChatUnread();
   document.querySelector('#store-brand').lastChild.textContent = ' ' + translate(state.settings.name);
   updateNavigation();
   if (scroll) window.scrollTo(0,0);

@@ -71,7 +71,8 @@ function createAdamClient(origin, options) {
     },
     push:data=>request('/api/meme/push',data),
     chat:data=>request('/api/meme/chat',data),
-    chatFile:blob=>request('/api/meme/chat-file',blob,blob.type),
+    // A visitor's device key travels in the query string, so no extra CORS header is needed.
+    chatFile:(blob,guest)=>request('/api/meme/chat-file'+(guest?'?guest='+encodeURIComponent(guest):''),blob,blob.type),
     uploadVideo:blob=>request('/api/meme/video',blob,blob.type),
     uploadPhoto:blob=>request('/api/media',blob,blob.type),
   };

@@ -33,7 +33,7 @@ function createMeme({directory,isAdmin,orderOwner=async()=>null,origin='https://
   async function authorized(user){
     return Boolean(user && await isAdmin(user)===true);
   }
-  async function publish(id,admin,title,body,route,owner=null){
+  async function publish(id,admin,title,body,route,owner=null,endpoint=null){
     const old=db.prepare('SELECT * FROM notices WHERE id=?').get(id);
     if(old){
       check(old.title===title && old.body===body && old.route===route,409);
@@ -41,7 +41,10 @@ function createMeme({directory,isAdmin,orderOwner=async()=>null,origin='https://
       if(old.accepted===null)throw Object.assign(Error('الإرسال قيد المتابعة. تحقق من السجل.'),{status:409});
       return {accepted:old.accepted,total:old.total};
     }
-    const rows=db.prepare('SELECT * FROM devices WHERE admin=? AND (? IS NULL OR owner=?)').all(admin,owner,owner);
+    // A visitor's chat reply goes to the one device they wrote from; owner then only hides it from other inboxes.
+    const rows=endpoint
+      ? db.prepare('SELECT * FROM devices WHERE admin=0 AND endpoint=?').all(endpoint)
+      : db.prepare('SELECT * FROM devices WHERE admin=? AND (? IS NULL OR owner=?)').all(admin,owner,owner);
     if(owner)db.prepare('INSERT OR IGNORE INTO recipients VALUES(?,?)').run(id,owner);
     db.prepare('INSERT INTO notices VALUES(?,?,?,?,?,?,NULL,?)').run(id,admin,title,body,route,new Date().toISOString(),rows.length);
     let accepted=0;
@@ -128,9 +131,10 @@ function createMeme({directory,isAdmin,orderOwner=async()=>null,origin='https://
     return publish(kind+':'+id+':'+status,0,labels[status],'افتح التطبيق لعرض التفاصيل.',account?'#account':'#order/'+id,String(target));
   }
   // Push for chat.cjs: one notice per message, to all admin devices or to one customer's devices.
-  function alert({admin,owner=null,id,title,body,route}){
-    check(/^chat:\d{1,15}$/.test(id)&&(owner==null||idPattern.test(owner))&&/^#messages(\/[\w-]{1,100})?$/.test(route));
-    return publish(id,admin?1:0,title,body,route,admin?null:owner);
+  function alert({admin,owner=null,endpoint=null,id,title,body,route}){
+    check(/^chat:\d{1,15}$/.test(id)&&(owner==null||/^(guest:)?[\w-]{1,100}$/.test(owner))&&/^#messages(\/[\w-]{1,100})?$/.test(route));
+    check(!endpoint||(!admin&&typeof endpoint==='string'&&String(owner).startsWith('guest:')));
+    return publish(id,admin?1:0,title,body,route,admin?null:owner,endpoint||null);
   }
   const videos=path.join(directory,'videos');
   fs.mkdirSync(videos,{recursive:true,mode:0o700});

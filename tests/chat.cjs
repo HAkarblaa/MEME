@@ -66,6 +66,31 @@ const chat=createChat({directory,isAdmin:async u=>u==='boss',canWrite:async()=>a
   await assert.rejects(chat.request({op:'send',product:'lipstick'},'c2'),{status:400});
   const c2=(await chat.request({op:'threads'},'boss')).find(t=>t.customer==='c2');
   assert.equal(c2.body,'منتج');assert.ok(c2.total>=4&&c2.firstAt);
+  // Visitors without an account: a device key, a name and phone, their own thread, and limits.
+  const g1='g-'+'a'.repeat(32),g2='g-'+'b'.repeat(32);
+  await assert.rejects(chat.request({op:'send',body:'hi'},null),{status:401});
+  await assert.rejects(chat.request({op:'send',body:'hi',guest:'g-short'},null),{status:401});
+  await assert.rejects(chat.request({op:'send',body:'hi',guest:g1},null),{status:400});
+  await assert.rejects(chat.request({op:'send',body:'hi',guest:g1,name:'سارة',phone:'12'},null),{status:400});
+  const gm=await chat.request({op:'send',body:'عندكم توصيل للبصرة؟',guest:g1,name:'سارة',phone:'0770 123 4567',endpoint:'https://fcm.googleapis.com/fcm/send/abc'},null,{ip:'1.1.1.1'});
+  assert.equal(gm.body,'عندكم توصيل للبصرة؟');
+  assert.equal(alerts.at(-1).title,'رسالة من زائر');assert.equal(alerts.at(-1).route,'#messages/'+g1);
+  await chat.request({op:'send',body:'وكم سعر التوصيل؟',guest:g1},null,{ip:'1.1.1.1'});
+  assert.deepEqual(await chat.request({op:'profile',guest:g1},null),{name:'سارة',phone:'07701234567'});
+  assert.equal((await chat.request({op:'thread',guest:g2},null)).length,0);
+  const gt=(await chat.request({op:'threads'},'boss')).find(t=>t.customer===g1);
+  assert.equal(gt.guestName,'سارة');assert.equal(gt.guestPhone,'07701234567');
+  // The admin's reply reaches only the visitor's own device and is hidden from other inboxes.
+  await chat.request({op:'send',body:'نعم، 5000 دينار',customer:g1},'boss');
+  assert.deepEqual(alerts.at(-1),{admin:false,owner:'guest:'+g1,endpoint:'https://fcm.googleapis.com/fcm/send/abc',id:alerts.at(-1).id,title:'رد من المتجر',body:'نعم، 5000 دينار',route:'#messages'});
+  assert.equal((await chat.request({op:'unread',guest:g1},null)).count,1);
+  assert.deepEqual((await chat.request({op:'thread',guest:g1},null)).map(m=>m.fromAdmin),[false,false,true]);
+  const gphoto=await chat.upload(webp,'image/webp',null,{guest:g1,ip:'1.1.1.1'});
+  await assert.rejects(chat.request({op:'send',file:gphoto.file,guest:g2,name:'x y',phone:'07700000000'},null),{status:403});
+  assert.equal((await chat.request({op:'send',file:gphoto.file,guest:g1},null)).attachment.kind,'image');
+  // Many new visitor keys from one network address are stopped.
+  for(let i=0;i<chat.limits.ip;i++)await chat.request({op:'send',body:'spam',guest:'g-'+String(i).padStart(32,'0'),name:'aa',phone:'07700000000'},null,{ip:'2.2.2.2'});
+  await assert.rejects(chat.request({op:'send',body:'spam',guest:'g-'+'c'.repeat(32),name:'aa',phone:'07700000000'},null,{ip:'2.2.2.2'}),{status:429});
   // A failing push never loses the message.
   const quiet=createChat({directory:fs.mkdtempSync(path.join(os.tmpdir(),'meme-chat-')),isAdmin:async()=>false,alert:async()=>{throw Error('down')}});
   const orig=console.error;console.error=()=>{};
