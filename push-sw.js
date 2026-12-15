@@ -35,7 +35,14 @@ self.addEventListener('push',event => {
   event.waitUntil(self.registration.showNotification(String(message.title || 'MEME'),{
     body:String(message.body || 'عندك إشعار جديد بالمتجر.'),
     icon:new URL('meme-icon-192.png',self.registration.scope).href,
+    badge:new URL('meme-icon-192.png',self.registration.scope).href,
     tag:message.tag,
+    // Web push cannot choose a sound file; these ask the phone to alert with its normal
+    // notification sound and vibration instead of arriving quietly.
+    silent:false,
+    renotify:Boolean(message.tag),
+    vibrate:[250,120,250],
+    requireInteraction:message.admin===true,
     data:{admin:message.admin,route:message.route==='#account'||message.route==='#audit' || /^#(?:product|order|manage-accounts)\/[a-zA-Z0-9_-]{1,100}$/.test(message.route) ? message.route : '#notifications'}
   }));
 });
