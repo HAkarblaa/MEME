@@ -6,6 +6,7 @@ let chatTimer = null;
 let chatGeneration = 0;
 let chatRecorder = null;
 let chatThreads = [];
+let chatRefresh = null;
 const chatGuestKey = 'meme-chat-guest';
 function chatGuest(create = false) {
   if (previewAsManager || state.profile) return '';
@@ -39,7 +40,9 @@ function messagesPage(param = '') {
 function stopMessages() {
   clearInterval(chatTimer);
   chatTimer = null;
+  chatRefresh = null;
   chatGeneration++;
+  document.body.classList.remove('chat-mode');
 }
 
 function chatCustomer(id) {
@@ -53,10 +56,20 @@ function chatTime(iso) {
   try { return new Date(iso).toLocaleString('ar-IQ', {dateStyle: 'short', timeStyle: 'short'}); } catch { return ''; }
 }
 
+const chatIcons = {
+  attach: '<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  send: '<path d="M20 4 3 11l7 2 2 7 8-16ZM10 13l10-9"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>'
+};
+const chatSvg = name => '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + chatIcons[name] + '</svg>';
+
 function chatBubbles(list) {
-  if (!list.length) return '<p class="panel muted">ماكو رسائل بعد. اكتب رسالتك وراح نرد عليك بأقرب وقت.</p>';
+  if (!list.length) return '<p class="chat-empty">ماكو رسائل بعد. اكتب رسالتك وراح نرد عليك بأقرب وقت.</p>';
   const mineIsAdmin = previewAsManager;
-  return '<div class="chat-thread">' + list.map(m => {
+  let day = '';
+  return list.map(m => {
     const mine = m.fromAdmin === mineIsAdmin;
     const url = m.attachment ? chatMediaUrl(m.attachment.url) : '';
     const media = !url ? '' : m.attachment.kind === 'image'
@@ -68,27 +81,77 @@ function chatBubbles(list) {
       ? '<a class="chat-product" href="#product/' + encodeURIComponent(item.id) + '">' + productThumbnail(item, productName(item)) +
         '<span><strong>' + escape(productName(item)) + '</strong><br>' + money(item.price) + '</span></a>'
       : '<p class="muted">المنتج مو متوفر حالياً.</p>';
-    return '<div class="chat-bubble ' + (mine ? 'mine' : 'theirs') + '">' + card + media + (m.body ? '<p>' + escape(m.body) + '</p>' : '') + '<small>' +
-      (m.fromAdmin ? 'المتجر' : mineIsAdmin ? 'الزبون' : 'إنت') + ' · ' + chatTime(m.createdAt) + '</small></div>';
-  }).join('') + '</div>';
+    // A date line between days, and only the time inside each bubble, like a phone chat.
+    const date = chatDay(m.createdAt);
+    const divider = date !== day ? '<div class="chat-day"><span>' + escape(date) + '</span></div>' : '';
+    day = date;
+    return divider + '<div class="chat-bubble ' + (mine ? 'mine' : 'theirs') + '">' + card + media +
+      (m.body ? '<p>' + escape(m.body) + '</p>' : '') + '<small>' + chatClock(m.createdAt) + '</small></div>';
+  }).join('');
+}
+function chatDay(iso) {
+  try {
+    const d = new Date(iso), today = new Date();
+    const yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return 'اليوم';
+    if (d.toDateString() === yesterday.toDateString()) return 'أمس';
+    return d.toLocaleDateString('ar-IQ', {day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric'});
+  } catch { return ''; }
+}
+function chatClock(iso) {
+  try { return new Date(iso).toLocaleTimeString('ar-IQ', {hour: 'numeric', minute: '2-digit'}); } catch { return ''; }
 }
 
+// The composer stays at the bottom: attach, a growing text box, and mic or send.
 function chatForm(customer = '', askContact = false) {
-  const contact = askContact ? '<p class="muted">اكتب اسمك ورقمك حتى نگدر نرد عليك. ما يحتاج حساب.</p>' +
-    '<label>الاسم<input name="name" maxlength="60" autocomplete="name" required></label>' +
-    '<label>رقم الموبايل<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required></label>' : '';
-  const productPicker = previewAsManager ? '<label class="chat-product-pick">إرسال منتج<select data-chat-product><option value="">اختار منتج…</option>' +
+  const contact = askContact ? '<div class="chat-contact"><small>اكتب اسمك ورقمك حتى نرد عليك. ما يحتاج حساب.</small>' +
+    '<input name="name" maxlength="60" autocomplete="name" placeholder="الاسم" aria-label="الاسم" required>' +
+    '<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="رقم الموبايل" aria-label="رقم الموبايل" required></div>' : '';
+  const productPicker = previewAsManager ? '<label class="chat-menu-item">إرسال منتج<select data-chat-product><option value="">اختار منتج…</option>' +
     products.filter(p => !p.deleted && productVisible(p)).map(p => '<option value="' + escape(p.id) + '">' + escape(productName(p)) + ' · ' +
       format.format(p.price) + '</option>').join('') + '</select></label>' : '';
-  return '<form id="chat-send" class="panel chat-form"' + (customer ? ' data-customer="' + escape(customer) + '"' : '') + '>' +
-    contact + '<label>رسالتك<textarea name="body" rows="3" maxlength="1000"></textarea></label>' +
-    '<div class="chips chat-tools">' +
-    '<label class="button secondary">صورة<input type="file" accept="image/jpeg,image/png,image/webp" data-chat-file="image" hidden></label>' +
-    '<button type="button" class="secondary" data-chat-record>رسالة صوتية</button>' +
-    '<label class="button secondary">فيديو<input type="file" accept="video/mp4,video/webm,video/quicktime" data-chat-file="video" hidden></label>' +
-    '</div>' + productPicker +
-    '<p data-chat-status role="status"></p><button type="submit">إرسال</button></form>';
+  return '<form id="chat-send" class="chat-composer"' + (customer ? ' data-customer="' + escape(customer) + '"' : '') + '>' + contact +
+    '<div class="chat-menu" hidden>' +
+    '<label class="chat-menu-item">صورة<input type="file" accept="image/jpeg,image/png,image/webp" data-chat-file="image" hidden></label>' +
+    '<label class="chat-menu-item">فيديو<input type="file" accept="video/mp4,video/webm,video/quicktime" data-chat-file="video" hidden></label>' +
+    productPicker + '</div>' +
+    '<p data-chat-status role="status"></p>' +
+    '<div class="chat-bar">' +
+    '<button type="button" class="chat-icon-button" data-chat-attach aria-label="إرفاق" aria-expanded="false">' + chatSvg('attach') + '</button>' +
+    '<textarea name="body" rows="1" maxlength="1000" placeholder="اكتب رسالة…" aria-label="رسالتك"></textarea>' +
+    '<button type="button" class="chat-icon-button" data-chat-record aria-label="رسالة صوتية">' + chatSvg('mic') + '</button>' +
+    '<button type="submit" class="chat-icon-button chat-send" aria-label="إرسال" hidden>' + chatSvg('send') + '</button>' +
+    '</div></form>';
 }
+// Show send while there is text, the mic otherwise, and grow the box up to five lines.
+function chatComposerState(form) {
+  const area = form?.elements.body;
+  if (!area) return;
+  const typed = Boolean(area.value.trim());
+  form.querySelector('.chat-send').hidden = !typed;
+  form.querySelector('[data-chat-record]').hidden = typed && chatRecorder?.state !== 'recording';
+  area.style.height = 'auto';
+  area.style.height = Math.min(area.scrollHeight, 120) + 'px';
+}
+document.addEventListener('input', event => {
+  if (event.target.matches?.('#chat-send textarea')) chatComposerState(event.target.form);
+});
+document.addEventListener('keydown', event => {
+  // Enter sends on a computer; on phones the keyboard's Enter adds a line.
+  if (event.key === 'Enter' && !event.shiftKey && event.target.matches?.('#chat-send textarea') && matchMedia('(hover: hover)').matches) {
+    event.preventDefault();
+    event.target.form.requestSubmit();
+  }
+});
+document.addEventListener('click', event => {
+  const toggle = event.target.closest('[data-chat-attach]');
+  const menu = document.querySelector('#chat-send .chat-menu');
+  if (toggle) { menu.hidden = !menu.hidden; toggle.setAttribute('aria-expanded', String(!menu.hidden)); return; }
+  if (menu && !menu.hidden && !event.target.closest('.chat-menu')) {
+    menu.hidden = true;
+    document.querySelector('[data-chat-attach]')?.setAttribute('aria-expanded', 'false');
+  }
+});
 
 // Upload one file and send it as its own message. Photos are resized like catalog photos first.
 async function sendChatFile(form, blob) {
@@ -103,7 +166,10 @@ async function sendChatFile(form, blob) {
     cloudResult(await chatAsk({op: 'send', file: up.file, body, ...(await chatContact(form)), ...(customer ? {customer} : {})}));
     form.elements.body.value = '';
     status.textContent = '';
-    await loadMessages(customer || '');
+    form.querySelector('.chat-menu').hidden = true;
+    form.querySelector('.chat-contact')?.remove();
+    chatComposerState(form);
+    await chatRefresh?.(true);
   } catch (error) {
     status.textContent = error.message || 'تعذّر إرسال الملف.';
   } finally { form.querySelectorAll('button,input,select').forEach(el => el.disabled = false); }
@@ -129,7 +195,10 @@ document.addEventListener('change', async event => {
     try {
       cloudResult(await cloud.chat({op: 'send', product, body: form.elements.body.value.trim(), customer}));
       form.elements.body.value = '';
-      await loadMessages(customer);
+      input.value = '';
+      form.querySelector('.chat-menu').hidden = true;
+      chatComposerState(form);
+      await chatRefresh?.(true);
     } catch (error) { status.textContent = error.message || 'تعذّر إرسال المنتج.'; input.value = ''; }
     return;
   }
@@ -164,16 +233,21 @@ document.addEventListener('click', async event => {
     recorder.onstop = () => {
       clearTimeout(limit);
       stream.getTracks().forEach(t => t.stop());
-      button.textContent = 'رسالة صوتية';
+      button.innerHTML = chatSvg('mic');
+      button.classList.remove('recording');
+      status.textContent = '';
       chatRecorder = null;
+      chatComposerState(form);
       if (!form.isConnected || !chunks.length) return;
       void sendChatFile(form, new Blob(chunks, {type: recorder.mimeType.split(';')[0]}));
     };
     recorder.start();
     // Two minutes at most, so voice notes stay well under the upload limit.
     const limit = setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 120000);
-    button.textContent = 'إيقاف وإرسال';
-    status.textContent = 'جاري التسجيل… اضغط «إيقاف وإرسال» من تخلص.';
+    button.innerHTML = chatSvg('stop');
+    button.classList.add('recording');
+    button.setAttribute('aria-label', 'إيقاف وإرسال');
+    status.textContent = 'جاري التسجيل… اضغط ■ حتى ترسل.';
   } catch { status.textContent = 'تعذّر فتح المايك. اسمح للموقع باستخدام المايك من إعدادات المتصفح.'; }
 });
 
@@ -209,29 +283,43 @@ async function loadMessages(param = '') {
       const guest = chatGuest();
       const list = guest || previewAsManager || state.profile
         ? cloudResult(await (customer ? cloud.chat({op: 'thread', customer}) : chatAsk({op: 'thread'}))) : [];
-      const askContact = !previewAsManager && !state.profile && !(guest && cloudResult(await chatAsk({op: 'profile'})));
       if (!box()) return;
-      const draft = box().querySelector('textarea')?.value || '';
+      // Later checks only update the messages, so typing and the keyboard are never interrupted.
+      const scroller = box().querySelector('.chat-thread');
+      if (scroller) {
+        const signature = list.map(m => m.id).join(',');
+        if (scroller.dataset.signature === signature) return;
+        const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+        scroller.innerHTML = chatBubbles(list);
+        scroller.dataset.signature = signature;
+        if (atBottom || first) scroller.scrollTop = scroller.scrollHeight;
+        return;
+      }
+      const askContact = !previewAsManager && !state.profile && !(guest && cloudResult(await chatAsk({op: 'profile'})));
       const who = customer ? chatCustomer(customer) : null;
       const blocked = !previewAsManager && state.profile && accountReview?.status !== 'approved';
       const pushHint = !previewAsManager && list.length && !(await chatEndpoint())
-        ? '<p class="panel">حتى يوصلك ردّنا كإشعار، <button type="button" data-push="add">فعّل الإشعارات</button> <span id="push-status" role="status"></span></p>' : '';
+        ? '<p class="chat-hint">حتى يوصلك ردّنا كإشعار <button type="button" class="link-button" data-push="add">فعّل الإشعارات</button> <span id="push-status" role="status"></span></p>' : '';
       if (!box()) return;
-      box().innerHTML = (customer
-          ? '<a class="button secondary" href="#messages">‹ الرسائل</a><h1>' + escape(who.name) + '</h1>' +
-            (who.guest ? '<p><span class="status">زائر بدون حساب</span></p>' : '') +
-            (who.phone ? '<p><a href="tel:' + escape(who.phone) + '">' + escape(who.phone) + '</a></p>' : '')
-          : '<h1>راسلنا</h1>') +
-        chatBubbles(list) + pushHint +
-        (blocked ? '<p class="panel">تگدر تراسلنا بعد الموافقة على حسابك.</p>' : chatForm(customer, askContact));
-      const area = box().querySelector('textarea');
-      if (area) area.value = draft;
-      if (first) box().querySelector('.chat-thread')?.lastElementChild?.scrollIntoView({block: 'nearest'});
+      const back = customer ? '#messages' : state.profile ? '#account' : '#home';
+      box().innerHTML = '<div class="chat-top"><a class="chat-back" href="' + back + '" aria-label="رجوع">‹</a><div class="chat-who"><strong>' +
+          escape(customer ? who.name : state.settings.name || 'المتجر') + '</strong><small>' +
+          (customer ? (who.guest ? 'زائر بدون حساب' : 'زبون') + (who.phone ? ' · <bdi dir="ltr">' + escape(who.phone) + '</bdi>' : '') : 'نرد عليك بأقرب وقت') +
+          '</small></div>' + (customer && who.phone ? '<a class="chat-icon-button" href="tel:' + escape(who.phone) + '" aria-label="اتصال">' + chatSvg('phone') + '</a>' : '') +
+        '</div><div class="chat-thread" data-signature="' + list.map(m => m.id).join(',') + '">' + chatBubbles(list) + '</div>' + pushHint +
+        (blocked ? '<p class="chat-hint">تگدر تراسلنا بعد الموافقة على حسابك.</p>' : chatForm(customer, askContact));
+      const thread = box().querySelector('.chat-thread');
+      thread.scrollTop = thread.scrollHeight;
+      // Photos load after the first paint; keep the newest message in view.
+      thread.querySelectorAll('img').forEach(img => img.addEventListener('load', () => { thread.scrollTop = thread.scrollHeight; }, {once: true}));
     } catch (error) {
       if (box() && first) box().innerHTML = '<h1>' + (previewAsManager ? 'الرسائل' : 'راسلنا') + '</h1><p class="panel">' +
         escape(error.message || 'تعذّر تحميل الرسائل.') + '</p>';
     }
   }
+  chatRefresh = force => generation === chatGeneration ? draw(Boolean(force)) : null;
+  document.body.classList.toggle('chat-mode', Boolean(param) || !previewAsManager);
+  document.documentElement.style.setProperty('--chat-top', (document.querySelector('body > header')?.offsetHeight || 72) + 'px');
   await draw(true);
   // Check for new messages while the page stays open, without disturbing a message being typed.
   if (generation === chatGeneration) chatTimer = setInterval(() => { if (!document.hidden) void draw(false); }, 15000);
@@ -245,15 +333,20 @@ document.addEventListener('submit', async event => {
   const status = form.querySelector('[data-chat-status]');
   const body = form.elements.body.value.trim();
   if (!body || button.disabled) return;
+  if (form.elements.name && !form.reportValidity()) return;
   button.disabled = true;
   status.textContent = 'جاري الإرسال…';
   try {
     const customer = form.dataset.customer;
     cloudResult(await (customer ? cloud.chat({op: 'send', body, customer}) : chatAsk({op: 'send', body, ...(await chatContact(form))})));
     form.elements.body.value = '';
+    chatComposerState(form);
     void refreshChatUnread();
     status.textContent = '';
-    await loadMessages(customer || '');
+    // The first message from a visitor saves their name, so hide those fields afterwards.
+    form.querySelector('.chat-contact')?.remove();
+    await chatRefresh?.(true);
+    form.elements.body.focus();
   } catch (error) {
     status.textContent = error.message || 'تعذّر إرسال الرسالة.';
   } finally { button.disabled = false; }
