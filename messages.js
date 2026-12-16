@@ -61,7 +61,9 @@ const chatIcons = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   send: '<path d="M20 4 3 11l7 2 2 7 8-16ZM10 13l10-9"/>',
-  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>'
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/>',
+  back: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
 const chatSvg = name => '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + chatIcons[name] + '</svg>';
 
@@ -112,15 +114,18 @@ function chatForm(customer = '', askContact = false) {
       format.format(p.price) + '</option>').join('') + '</select></label>' : '';
   return '<form id="chat-send" class="chat-composer"' + (customer ? ' data-customer="' + escape(customer) + '"' : '') + '>' + contact +
     '<div class="chat-menu" hidden>' +
-    '<label class="chat-menu-item">صورة<input type="file" accept="image/jpeg,image/png,image/webp" data-chat-file="image" hidden></label>' +
+    '<label class="chat-menu-item">صورة من المعرض<input type="file" accept="image/jpeg,image/png,image/webp" data-chat-file="image" hidden></label>' +
     '<label class="chat-menu-item">فيديو<input type="file" accept="video/mp4,video/webm,video/quicktime" data-chat-file="video" hidden></label>' +
     productPicker + '</div>' +
     '<p data-chat-status role="status"></p>' +
-    '<div class="chat-bar">' +
-    '<button type="button" class="chat-icon-button" data-chat-attach aria-label="إرفاق" aria-expanded="false">' + chatSvg('attach') + '</button>' +
-    '<textarea name="body" rows="1" maxlength="1000" placeholder="اكتب رسالة…" aria-label="رسالتك"></textarea>' +
-    '<button type="button" class="chat-icon-button" data-chat-record aria-label="رسالة صوتية">' + chatSvg('mic') + '</button>' +
-    '<button type="submit" class="chat-icon-button chat-send" aria-label="إرسال" hidden>' + chatSvg('send') + '</button>' +
+    '<div class="chat-bar"><div class="chat-pill">' +
+    '<textarea name="body" rows="1" maxlength="1000" placeholder="الرسالة" aria-label="رسالتك"></textarea>' +
+    '<button type="button" class="chat-pill-button" data-chat-attach aria-label="إرفاق" aria-expanded="false">' + chatSvg('attach') + '</button>' +
+    '<label class="chat-pill-button" aria-label="كاميرا">' + chatSvg('camera') +
+    '<input type="file" accept="image/*" capture="environment" data-chat-file="image" hidden></label>' +
+    '</div>' +
+    '<button type="button" class="chat-round" data-chat-record aria-label="رسالة صوتية">' + chatSvg('mic') + '</button>' +
+    '<button type="submit" class="chat-round chat-send" aria-label="إرسال" hidden>' + chatSvg('send') + '</button>' +
     '</div></form>';
 }
 // Show send while there is text, the mic otherwise, and grow the box up to five lines.
@@ -235,6 +240,7 @@ document.addEventListener('click', async event => {
       stream.getTracks().forEach(t => t.stop());
       button.innerHTML = chatSvg('mic');
       button.classList.remove('recording');
+      button.setAttribute('aria-label', 'رسالة صوتية');
       status.textContent = '';
       chatRecorder = null;
       chatComposerState(form);
@@ -302,10 +308,13 @@ async function loadMessages(param = '') {
         ? '<p class="chat-hint">حتى يوصلك ردّنا كإشعار <button type="button" class="link-button" data-push="add">فعّل الإشعارات</button> <span id="push-status" role="status"></span></p>' : '';
       if (!box()) return;
       const back = customer ? '#messages' : state.profile ? '#account' : '#home';
-      box().innerHTML = '<div class="chat-top"><a class="chat-back" href="' + back + '" aria-label="رجوع">‹</a><div class="chat-who"><strong>' +
-          escape(customer ? who.name : state.settings.name || 'المتجر') + '</strong><small>' +
+      const avatar = customer
+        ? '<span class="chat-avatar">' + chatSvg('person') + '</span>'
+        : '<img class="chat-avatar" src="./meme-icon-192.png" alt="">';
+      box().innerHTML = '<div class="chat-top"><a class="chat-back" href="' + back + '" aria-label="رجوع">' + chatSvg('back') + '</a>' + avatar +
+          '<div class="chat-who"><strong>' + escape(customer ? who.name : state.settings.name || 'MEME') + '</strong><small>' +
           (customer ? (who.guest ? 'زائر بدون حساب' : 'زبون') + (who.phone ? ' · <bdi dir="ltr">' + escape(who.phone) + '</bdi>' : '') : 'نرد عليك بأقرب وقت') +
-          '</small></div>' + (customer && who.phone ? '<a class="chat-icon-button" href="tel:' + escape(who.phone) + '" aria-label="اتصال">' + chatSvg('phone') + '</a>' : '') +
+          '</small></div>' +
         '</div><div class="chat-thread" data-signature="' + list.map(m => m.id).join(',') + '">' + chatBubbles(list) + '</div>' + pushHint +
         (blocked ? '<p class="chat-hint">تگدر تراسلنا بعد الموافقة على حسابك.</p>' : chatForm(customer, askContact));
       const thread = box().querySelector('.chat-thread');
@@ -319,7 +328,7 @@ async function loadMessages(param = '') {
   }
   chatRefresh = force => generation === chatGeneration ? draw(Boolean(force)) : null;
   document.body.classList.toggle('chat-mode', Boolean(param) || !previewAsManager);
-  document.documentElement.style.setProperty('--chat-top', (document.querySelector('body > header')?.offsetHeight || 72) + 'px');
+
   await draw(true);
   // Check for new messages while the page stays open, without disturbing a message being typed.
   if (generation === chatGeneration) chatTimer = setInterval(() => { if (!document.hidden) void draw(false); }, 15000);
