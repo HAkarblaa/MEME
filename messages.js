@@ -63,7 +63,11 @@ const chatIcons = {
   send: '<path d="M20 4 3 11l7 2 2 7 8-16ZM10 13l10-9"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/>',
   back: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
+  bag: '<path d="M5 8h14l-1 13H6L5 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/>'
 };
 const chatSvg = name => '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + chatIcons[name] + '</svg>';
 
@@ -103,6 +107,53 @@ function chatDay(iso) {
 function chatClock(iso) {
   try { return new Date(iso).toLocaleTimeString('ar-IQ', {hour: 'numeric', minute: '2-digit'}); } catch { return ''; }
 }
+
+// The conversation list, like a phone messenger: picture, name, last message and time, newest first.
+function chatListTime(iso) {
+  try {
+    const d = new Date(iso), today = new Date(), yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return chatClock(iso);
+    if (d.toDateString() === yesterday.toDateString()) return 'أمس';
+    return d.toLocaleDateString('ar-IQ', {day: 'numeric', month: 'numeric', year: 'numeric'});
+  } catch { return ''; }
+}
+function chatDrawList() {
+  const list = view.querySelector('.chat-list');
+  if (!list) return;
+  const term = haText(view.querySelector('[data-chat-search]')?.value || '');
+  const rows = chatThreads.filter(t => {
+    const who = chatCustomer(t.customer);
+    return !term || haText(who.name + ' ' + who.phone).includes(term);
+  });
+  const kinds = {'صورة': 'image', 'رسالة صوتية': 'mic', 'فيديو': 'video', 'منتج': 'bag'};
+  list.innerHTML = rows.length ? rows.map(t => {
+    const who = chatCustomer(t.customer);
+    const kind = kinds[t.body];
+    return '<a class="chat-item' + (t.unread ? ' unread' : '') + '" href="#messages/' + encodeURIComponent(t.customer) + '">' +
+      '<span class="chat-avatar">' + chatSvg('person') + '</span>' +
+      '<span class="chat-item-main"><span class="chat-item-row"><strong>' + escape(who.name) + '</strong>' +
+      '<small class="chat-item-time">' + escape(chatListTime(t.createdAt)) + '</small></span>' +
+      '<span class="chat-item-row"><span class="chat-item-last">' + (kind ? chatSvg(kind) : '') + escape(t.body || '') + '</span>' +
+      (t.unread ? '<b class="chat-item-badge">' + format.format(t.unread) + '</b>' : '') + '</span>' +
+      '<small class="chat-item-meta">' + (who.guest ? 'زائر' : 'زبون') + (who.phone ? ' · <bdi dir="ltr">' + escape(who.phone) + '</bdi>' : '') + '</small>' +
+      '</span></a>';
+  }).join('') : '<p class="chat-empty">' + (term ? 'ماكو نتائج.' : 'ماكو رسائل من الزبائن بعد.') + '</p>';
+}
+document.addEventListener('input', event => { if (event.target.matches?.('[data-chat-search]')) chatDrawList(); });
+
+// Fit the conversation above the on-screen keyboard, so the top bar and the newest message stay in view.
+function chatFitViewport() {
+  const page = view.querySelector('.chat-page');
+  const vv = window.visualViewport;
+  if (!page || !document.body.classList.contains('chat-mode') || !vv) return;
+  document.documentElement.style.setProperty('--chat-h', vv.height + 'px');
+  document.documentElement.style.setProperty('--chat-y', vv.offsetTop + 'px');
+  const thread = page.querySelector('.chat-thread');
+  if (thread && document.activeElement?.closest?.('#chat-send')) thread.scrollTop = thread.scrollHeight;
+}
+window.visualViewport?.addEventListener('resize', chatFitViewport);
+window.visualViewport?.addEventListener('scroll', chatFitViewport);
 
 // The composer stays at the bottom: attach, a growing text box, and mic or send.
 function chatForm(customer = '', askContact = false) {
@@ -270,17 +321,14 @@ async function loadMessages(param = '') {
         const rows = cloudResult(await cloud.chat({op: 'threads'}));
         chatThreads = rows;
         if (!box()) return;
-        box().innerHTML = '<a class="button secondary" href="#manage">‹ لوحة الإدارة</a><h1>الرسائل</h1>' +
-          (rows.length ? '<p class="muted">' + rows.length + ' زبون راسلوا المتجر. الأحدث فوق.</p>' : '') + (rows.length
-          ? '<div class="panel chat-list">' + rows.map(t => {
-              const who = chatCustomer(t.customer);
-              return '<a class="line row chat-row" href="#messages/' + encodeURIComponent(t.customer) + '"><span><strong>' + escape(who.name) +
-                '</strong>' + (who.guest ? ' <span class="status">زائر</span>' : '') + (t.unread ? ' <b class="chat-unread">' + t.unread + ' جديدة</b>' : '') +
-                (who.phone ? '<br><small dir="ltr">' + escape(who.phone) + '</small>' : '') +
-                '<br><small>' + escape(t.body || '') + '</small></span><small>آخر رسالة ' + chatTime(t.createdAt) +
-                '<br>' + (t.total || 0) + ' رسالة · من ' + chatTime(t.firstAt) + '</small></a>';
-            }).join('') + '</div>'
-          : '<p class="panel">ماكو رسائل من الزبائن بعد.</p>');
+        const search = box().querySelector('[data-chat-search]')?.value || '';
+        if (!box().querySelector('.chat-list')) {
+          box().innerHTML = '<div class="chat-list-top"><a class="chat-back" href="#manage" aria-label="رجوع">' + chatSvg('back') + '</a><h1>الرسائل</h1></div>' +
+            '<label class="chat-search">' + chatSvg('search') + '<input type="search" data-chat-search placeholder="بحث…" aria-label="بحث بالاسم أو الرقم"></label>' +
+            '<div class="chat-list"></div>';
+          box().querySelector('[data-chat-search]').value = search;
+        }
+        chatDrawList();
         return;
       }
       const customer = previewAsManager ? param : '';
@@ -328,6 +376,8 @@ async function loadMessages(param = '') {
   }
   chatRefresh = force => generation === chatGeneration ? draw(Boolean(force)) : null;
   document.body.classList.toggle('chat-mode', Boolean(param) || !previewAsManager);
+  view.querySelector('[data-chat]')?.classList.toggle('chat-list-page', previewAsManager && !param);
+  chatFitViewport();
 
   await draw(true);
   // Check for new messages while the page stays open, without disturbing a message being typed.

@@ -334,3 +334,26 @@ audio.chat-media{width:250px;max-width:100%}
 .chat-menu-item{padding:12px;border-radius:8px;cursor:pointer;display:block;margin:0}
 .chat-menu-item:hover{background:var(--pink)}
 .chat-menu-item select{margin-top:6px}
+/* Pinned to the visible area, so the keyboard never pushes the top bar off screen. */
+body.chat-mode .chat-page{position:fixed;inset-inline:0;top:var(--chat-y,0);height:var(--chat-h,100dvh)}
+body.chat-mode{overflow:hidden}
+/* The admin's conversation list. */
+.chat-page.chat-list-page{position:static;height:auto;min-height:60vh;background:#fff;display:block}
+.chat-list-top{display:flex;align-items:center;gap:8px;padding:4px 0}
+.chat-list-top h1{margin:0;font-size:24px}
+.chat-search{display:flex;align-items:center;gap:8px;background:#f2eff0;border-radius:24px;padding:4px 16px;margin:10px 0 6px}
+.chat-search .ui-icon{color:#666}
+.chat-search input{border:0;background:transparent;margin:0;padding:10px 0;outline:none}
+.chat-list{display:flex;flex-direction:column}
+.chat-item{display:flex;align-items:center;gap:12px;padding:10px 4px;border-radius:12px}
+.chat-item:hover{background:#faf5f6}
+.chat-item .chat-avatar{width:54px;height:54px}
+.chat-item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid #f1e8ea;padding-bottom:10px}
+.chat-item-row{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.chat-item-row strong{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-item-time{color:#777;font-size:12px;white-space:nowrap}
+.chat-item.unread .chat-item-time{color:var(--rose);font-weight:700}
+.chat-item-last{display:flex;align-items:center;gap:4px;color:#666;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chat-item-last .ui-icon{width:17px;height:17px;flex:none}
+.chat-item-badge{background:var(--rose);color:#fff;border-radius:12px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;padding:0 6px}
+.chat-item-meta{color:#999;font-size:12px}
