@@ -3,10 +3,10 @@
 Plan only first. Show the owner the plan and the exact diff and wait for approval before
 changing files or restarting anything. Back up every file you change. Do not send test messages.
 
-Source files (branch `claude/messages` of github.com/hakarblaa/lamsa-beauty):
-- https://raw.githubusercontent.com/hakarblaa/lamsa-beauty/claude/messages/server/chat.cjs (new)
-- https://raw.githubusercontent.com/hakarblaa/lamsa-beauty/claude/messages/server/meme.cjs (only the new `alert()` function and `alert` in the returned object)
-- https://raw.githubusercontent.com/hakarblaa/lamsa-beauty/claude/messages/tests/chat.cjs (test)
+Source files (branch `claude/messages` of github.com/hakarblaa/MEME):
+- https://raw.githubusercontent.com/hakarblaa/MEME/claude/messages/server/chat.cjs (new)
+- https://raw.githubusercontent.com/hakarblaa/MEME/claude/messages/server/meme.cjs (only the new `alert()` function and `alert` in the returned object)
+- https://raw.githubusercontent.com/hakarblaa/MEME/claude/messages/tests/chat.cjs (test)
 
 The live meme.cjs may differ from the repository. Port only the `alert()` addition.
 

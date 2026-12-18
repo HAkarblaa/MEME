@@ -142,8 +142,44 @@ async function memeRegistration(){
   if(reg?.active?.scriptURL===new URL('./push-sw.js',location.href).href)return reg;
 }
 
+// The store moved from /lamsa-beauty/ to /MEME/ on the same domain. A device that turned on notifications
+// at the old address has its subscription on the old service worker. Move it here once, without asking
+// again: the browser's permission belongs to the domain, so a new subscription needs no prompt.
+const oldStorePaths=['/lamsa-beauty/'];
+let pushMoveTried=false;
+async function moveOldPushRegistration(owner){
+  if(pushMoveTried||!pushSupported()||Notification.permission!=='granted')return;
+  pushMoveTried=true;
+  const here=new URL('./',location.href).href;
+  const old=(await navigator.serviceWorker.getRegistrations()).filter(reg=>reg.scope!==here&&
+    oldStorePaths.some(path=>new URL(reg.scope).pathname.toLowerCase()===path));
+  if(!old.length)return;
+  await withPushLock(async()=>{
+    let moved=false;
+    for(const reg of old){
+      const sub=await reg.pushManager.getSubscription().catch(()=>null);
+      if(sub){
+        await cloud.push({op:'remove',subscription:sub,admin:previewAsManager}).catch(()=>{});
+        await sub.unsubscribe().catch(()=>{});
+        moved=true;
+      }
+      await reg.unregister().catch(()=>{});
+    }
+    if(!moved||owner!==pushOwner())return;
+    const {key}=cloudResult(await cloud.push({op:'key'}));
+    await navigator.serviceWorker.register('./push-sw.js');
+    const reg=await navigator.serviceWorker.ready;
+    const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+    cloudResult(await cloud.push({op:'add',subscription:sub,admin:previewAsManager}));
+    localStorage.setItem(pushOwnerKey,owner);
+    localStorage.removeItem(pushChoiceKey);
+  });
+}
+
 async function checkNotificationOnboarding(){
   const owner=pushOwner();
+  if(owner)await moveOldPushRegistration(owner).catch(()=>{});
   if(!owner || !pushSupported() || pushBusy || pushPostponed() ||
       new URLSearchParams(location.search).has('push-test'))return;
   const existing=document.querySelector('#push-welcome');

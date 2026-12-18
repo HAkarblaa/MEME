@@ -82,7 +82,7 @@ const device=id=>({endpoint:'https://fcm.googleapis.com/fcm/send/'+id,keys:{p256
  console.log('PASS video authorization, signature rejection and stored bytes');
  const listeners={};
  let clicked;
- global.self={registration:{scope:'https://hakrb.cc/lamsa-beauty/',showNotification:(_,o)=>clicked=o.data},clients:{openWindow:u=>clicked=u},addEventListener:(n,f)=>listeners[n]=f};
+ global.self={registration:{scope:'https://hakrb.cc/MEME/',showNotification:(_,o)=>clicked=o.data},clients:{openWindow:u=>clicked=u},addEventListener:(n,f)=>listeners[n]=f};
  require('../push-sw.js');
  for(const route of ['#order/42','#manage-accounts/42','#audit','#notifications','https://outside.invalid']){
   listeners.push({data:{json:()=>({route,admin:['#order/42','#manage-accounts/42','#audit'].includes(route)})},waitUntil(){}});

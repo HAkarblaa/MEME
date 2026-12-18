@@ -1,8 +1,9 @@
-# lamsa-beauty
+# MEME (formerly lamsa-beauty)
 
 > لمسة بيوتي: متجر آدم
 
 ## What it is
+Live at https://hakrb.cc/MEME/ (GitHub repo `HAkarblaa/MEME`, renamed from `lamsa-beauty` on 2026-12-19). The old address https://hakrb.cc/lamsa-beauty/ is a redirect kept in the user-site repo `HAkarblaa/hakarblaa.github.io` (folder `lamsa-beauty/`); keep it so old links, installed apps and notifications keep working. Android app: private repo `HAkarblaa/MEME-Android`.
 Beauty store (Adam store): one page `index.html` for customers and the admin (admin mode loads after signing in with an admin account; `admin.html` only redirects), push via `push-sw.js`.
 
 ## Backend

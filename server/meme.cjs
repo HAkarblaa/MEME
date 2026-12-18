@@ -56,7 +56,7 @@ function createMeme({directory,isAdmin,orderOwner=async()=>null,origin='https://
           if(admin && !await authorized(row.owner))continue;
           if(!db.prepare('SELECT 1 FROM devices WHERE endpoint=? AND sub=? AND admin=? AND owner IS ?').get(row.endpoint,row.sub,admin,row.owner))continue;
           const result=await deliver(JSON.parse(row.sub),JSON.stringify({title,body,route,admin:!!admin,tag:crypto.createHash('sha256').update(id).digest('hex')}),{
-            vapidDetails:{...keys,subject:'https://hakrb.cc/lamsa-beauty/'},TTL:3600,timeout:10000
+            vapidDetails:{...keys,subject:'https://hakrb.cc/MEME/'},TTL:3600,timeout:10000
           });
           if(result.statusCode>=200&&result.statusCode<300)accepted++;
         }catch(error){

@@ -5,9 +5,9 @@ files or restarting anything. Back up every file you change. Do not send test me
 Messages are already installed (server/INSTALL-chat.md). This update lets visitors without an
 account write, with limits, and pushes the admin's reply to the visitor's own device.
 
-Source files (branch `claude/guest-messages` of github.com/hakarblaa/lamsa-beauty):
-- https://raw.githubusercontent.com/hakarblaa/lamsa-beauty/claude/guest-messages/server/chat.cjs (replace the installed one)
-- https://raw.githubusercontent.com/hakarblaa/lamsa-beauty/claude/guest-messages/server/meme.cjs (port only: `publish(..., owner, endpoint)` and the new `alert()` with `endpoint`)
+Source files (branch `claude/guest-messages` of github.com/hakarblaa/MEME):
+- https://raw.githubusercontent.com/hakarblaa/MEME/claude/guest-messages/server/chat.cjs (replace the installed one)
+- https://raw.githubusercontent.com/hakarblaa/MEME/claude/guest-messages/server/meme.cjs (port only: `publish(..., owner, endpoint)` and the new `alert()` with `endpoint`)
 - tests: tests/chat.cjs and tests/chat-push.cjs on the same branch
 
 ## Steps
